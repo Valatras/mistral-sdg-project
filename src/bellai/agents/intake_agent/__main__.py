@@ -15,8 +15,7 @@ from langgraph.types import Command
 
 from ..legal_research_agent.answer import format_source
 from ..legal_research_agent.index import DEFAULT_INDEX
-from ...config import LEGAL_RESEARCH_MODEL, Models
-from ..legal_research_agent import research
+from ..legal_research_agent import research_with_mistral
 from . import build_graph
 from .graph import FOURNISSEURS, extracteur_pour
 
@@ -71,12 +70,8 @@ def main() -> int:
     print(json.dumps(out["contexte_rag"], indent=2, ensure_ascii=False))
 
     if args.research:
-        models = Models(chat_model=LEGAL_RESEARCH_MODEL)
         try:
-            findings = research(
-                out["contexte_rag"], embedding_model=models.embedding_model,
-                embed=models.embed, chat=models.chat, index=args.index, top_k=args.top_k,
-            )
+            findings = research_with_mistral(out["contexte_rag"], index=args.index, top_k=args.top_k)
         except (ChromaError, OSError, ValueError) as exc:
             print(f"Erreur de recherche : {exc}", file=sys.stderr)
             return 1

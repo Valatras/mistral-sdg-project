@@ -155,6 +155,15 @@ La recherche hybride filtre les passages avec ce contexte (`filtering.py`), de l
 
 `evals/intake_user_stories.json` contient 17 récits de test : licenciement, chômage, embauche et cas limites (plusieurs thèmes, infos contradictoires, hors sujet, tentative d’injection). Ils sont rédigés en français, néerlandais, anglais et allemand. Pour chaque récit, le fichier indique les valeurs attendues (`attendu`), les champs qui doivent rester vides (`doit_rester_null`, pour détecter les valeurs inventées) et les pièges visés.
 
+Le script `src/bellai/evals/intake.py` fait passer ces récits dans le graphe, avec leurs réponses de clarification, puis affiche la précision par champ, les champs inventés (remplis alors qu’ils devaient rester vides) et les clarifications demandées à bon escient. La date du jour est fixée à `date_reference` ; les dates tolèrent 7 jours d’écart, et les motifs en texte libre sont comparés par mots-clés.
+
+```bash
+uv run --locked python -m bellai.evals.intake --provider mistral --save resultats.json   # appels API
+uv run --locked python -m bellai.evals.intake --from resultats.json                      # rescore, sans appel
+```
+
+Le premier passage coûte un appel d’extraction par récit et par tour de clarification (17 à 50 appels). `--only L01 C02` limite l’évaluation à quelques récits.
+
 ### Limites connues
 
 - Le LLM peut encore déduire une valeur non mentionnée, par exemple un `CDI` supposé.
@@ -179,7 +188,9 @@ La recherche utilise Mistral pour les embeddings et la synthèse, y compris avec
 
 Après les clarifications, l’agent récupère dans Chroma jusqu’à cinq passages par requête distincte préparée par l’intake, puis génère un constat dans la langue du dossier. Chaque constat cite les extraits utilisés avec leur chemin et leur page, ou indique que les sources sont insuffisantes. Les identifiants `[S1]`, `[S2]`, etc. sont propres à chaque réponse. Les éléments manquants du dossier restent visibles. `--index` sélectionne un dossier Chroma et `--top-k` règle le nombre de passages par requête.
 
-Depuis du code, `bellai.agents.legal_research_agent.research(out["contexte_rag"], ...)` accepte les fonctions d’embedding et de génération en paramètres. Il renvoie des résultats structurés avec la question, le constat et la provenance de chaque citation.
+Depuis du code, `bellai.agents.legal_research_agent.research(out["contexte_rag"], ...)` accepte les fonctions d’embedding et de génération en paramètres. Il renvoie des résultats structurés avec la question, le constat et la provenance de chaque citation. `research_with_mistral(contexte, index=..., top_k=...)` fait la même chose avec les modèles Mistral du projet ; c’est ce qu’utilisent la CLI de l’intake et le serveur web.
+
+Les appels Mistral (embeddings et génération) sont refaits automatiquement par le SDK en cas de quota dépassé (429), d’erreur serveur (5xx) ou de coupure réseau, avec un délai croissant (0,5 s à 8 s, 30 s au total). En cas d’échec, le message d’erreur garde le type, le code HTTP et le message d’origine de l’API, avec la clé masquée. Si le modèle renvoie une réponse invalide (JSON mal formé, citation absente ou inconnue), la génération est relancée une seule fois en lui indiquant la raison du rejet ; toutes les questions d’un dossier sont embeddées en un seul appel.
 
 ## Traçage (LangSmith)
 

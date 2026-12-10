@@ -24,7 +24,13 @@ supported claim inline using the provided IDs, e.g. [S1]. Explain remaining gaps
 Use those IDs as the only citation format. When there is insufficient evidence
 for any answer, set found to false and explain the insufficiency in the user's
 language, with no citations or substantive legal claims.
+If a "correction" field is present, your previous answer was rejected for the stated
+reason: return a corrected JSON object that follows these rules.
 """.strip()
+
+class InvalidAnswer(ValueError):
+    """Réponse du modèle rejetée (JSON invalide, citations manquantes ou inconnues)."""
+
 
 # Capture un identifiant comme S1 dans une citation de la forme [S1].
 CITATION = re.compile(r"\[(S\d+)\]")
@@ -60,24 +66,38 @@ def generate_answer(
     if language is not None:
         payload["response_language"] = language
     try:
+        return _validated(chat(SYSTEM_PROMPT, json.dumps(payload, ensure_ascii=False)), sources)
+    except InvalidAnswer as error:
+        # Une seule nouvelle tentative, avec la raison précise du rejet : à température 0,
+        # répéter le même prompt redonnerait la même réponse.
+        payload["correction"] = (
+            f"Your previous answer was rejected: {error} "
+            f"Valid citation IDs are {', '.join(sources) or 'none'}."
+        )
+        return _validated(chat(SYSTEM_PROMPT, json.dumps(payload, ensure_ascii=False)), sources)
+
+
+def _validated(raw: str, sources: dict[str, Chunk]) -> tuple[str, dict[str, Chunk]]:
+    """Vérifie la réponse JSON du modèle ; lève ValueError avec la raison du rejet."""
+    try:
         # Décode la réponse structurée du modèle.
-        result = json.loads(chat(SYSTEM_PROMPT, json.dumps(payload, ensure_ascii=False)))
+        result = json.loads(raw)
         # found est l’évaluation du modèle sur la suffisance des sources.
         # answer contient le texte de sa réponse ou de son abstention.
         found, answer = result["found"], result["answer"]
     except (KeyError, TypeError, json.JSONDecodeError):
-        raise ValueError("The model did not return a valid grounded answer.") from None
+        raise InvalidAnswer("The model did not return a valid grounded answer.") from None
     if type(found) is not bool or not isinstance(answer, str):
-        raise ValueError("The model did not return a valid grounded answer.")
+        raise InvalidAnswer("The model did not return a valid grounded answer.")
     # Déduplique les identifiants cités en conservant leur ordre d’apparition.
     used = dict.fromkeys(CITATION.findall(answer))
     if not found:
         if used or not answer.strip():
-            raise ValueError("The model did not return a valid insufficient-evidence message.")
+            raise InvalidAnswer("The model did not return a valid insufficient-evidence message.")
         # En cas d’abstention valide, renvoie le message et un dictionnaire de sources vide.
         return answer.strip(), {}
     # Exige au moins une citation et vérifie que chaque identifiant correspond à un passage fourni.
     if not used or any(label not in sources for label in used):
-        raise ValueError("The model returned missing or unknown citation IDs.")
+        raise InvalidAnswer("The model returned missing or unknown citation IDs.")
     # Associe les identifiants utilisés à leurs passages pour l’affichage des sources.
     return answer.strip(), {label: sources[label] for label in used}

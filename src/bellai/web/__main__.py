@@ -23,8 +23,7 @@ from ..agents.legal_research_agent.answer import format_source
 from ..agents.legal_research_agent.index import DEFAULT_INDEX
 from ..agents.intake_agent import build_graph
 from ..agents.intake_agent.graph import FOURNISSEURS, extracteur_pour
-from ..agents.legal_research_agent import research
-from ..config import LEGAL_RESEARCH_MODEL, Models
+from ..agents.legal_research_agent import research_with_mistral
 
 ICI = Path(__file__).parent
 STORIES = Path(__file__).resolve().parents[3] / "evals" / "intake_user_stories.json"
@@ -89,11 +88,8 @@ def rechercher(body: dict) -> dict:
     valeurs = app.get_state(config).values
     if "contexte_rag" not in valeurs:
         raise ValueError("Le dossier n'est pas encore complet.")
-    models = Models(chat_model=LEGAL_RESEARCH_MODEL)
-    findings = research(
-        valeurs["contexte_rag"], embedding_model=models.embedding_model,
-        embed=models.embed, chat=models.chat, index=DEFAULT_INDEX,
-        top_k=max(1, int(body.get("top_k") or 5)),
+    findings = research_with_mistral(
+        valeurs["contexte_rag"], index=DEFAULT_INDEX, top_k=max(1, int(body.get("top_k") or 5)),
     )
     return {"findings": [
         {

@@ -1,6 +1,7 @@
 """Graphe LangGraph de l'intake agent : extraction → validation → (clarification) → router."""
 
 import os
+from datetime import date
 from typing import Annotated, Any, Callable, TypedDict
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -133,20 +134,26 @@ def extracteur_pour(fournisseur: str | None = None) -> Extracteur:
     return FOURNISSEURS[nom]()
 
 
-def build_graph(extracteur: Extracteur | None = None, checkpointer: Any | None = None):
-    """Construit et compile le graphe. `extracteur` est injectable (tests sans appel API)."""
+def build_graph(
+    extracteur: Extracteur | None = None, checkpointer: Any | None = None, today: date | None = None
+):
+    """Construit et compile le graphe. `extracteur` est injectable (tests sans appel API).
+
+    `today` fixe la date du jour (prompt et normalisation) ; par défaut, la date réelle.
+    Sert à l'évaluation, dont les dates attendues sont calculées à une date de référence.
+    """
     extraire = extracteur or extracteur_pour()
 
     def intake(state: State) -> dict:
-        case = extraire([("system", prompt_intake()), *state["messages"]])
+        case = extraire([("system", prompt_intake(today)), *state["messages"]])
         return {"case_file": case}
 
     def validation(state: State) -> dict:
-        case = normaliser(state["case_file"])
+        case = normaliser(state["case_file"], today)
         manquants = champs_requis_manquants(case)
         return {
             "case_file": case,
-            "anciennete_mois": anciennete_mois(case),
+            "anciennete_mois": anciennete_mois(case, today),
             "preavis": preavis_du_dossier(case),
             "organisme_regional": organisme_du_dossier(case),
             "manquants": manquants,

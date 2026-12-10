@@ -210,9 +210,14 @@ def query(collection: Collection, vector: list[float], k: int, where: dict | Non
 
 
 def embed_question(question: str, embed: Embed) -> list[float]:
-    vectors = embed([question])
-    _validate_vectors(vectors, 1)
-    return vectors[0]
+    return embed_questions([question], embed)[0]
+
+
+def embed_questions(questions: list[str], embed: Embed) -> list[list[float]]:
+    """Un seul appel d'embedding pour toutes les questions."""
+    vectors = embed(questions)
+    _validate_vectors(vectors, len(questions))
+    return vectors
 
 
 def retrieve(
