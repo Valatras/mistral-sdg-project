@@ -1,1 +1,1 @@
-"""Interface web locale (voir __main__.py)."""
+"""Local web interface (see __main__.py)."""

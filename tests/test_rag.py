@@ -11,7 +11,7 @@ from bellai.agents.legal_research_agent.documents import Chunk, load_chunks, spl
 from bellai.agents.legal_research_agent.index import Match, build_index, load_index, retrieve
 from bellai.agents.intake_agent import build_graph
 from bellai.agents.intake_agent.__main__ import main as intake_main
-from bellai.agents.intake_agent.rag_context import construire_contexte_rag
+from bellai.agents.intake_agent.rag_context import build_rag_context
 from bellai.agents.intake_agent.schema import CaseFile
 from bellai.agents.legal_research_agent import research
 from bellai.config import CLAUDE_INTAKE_MODEL, EMBEDDING_MODEL
@@ -32,7 +32,7 @@ class RagTests(unittest.TestCase):
                 chunks, issues = load_chunks(root, 100, 15)
                 self.assertEqual(chunks, load_chunks(root, 100, 15)[0])
             self.assertIn(("nested/text.txt", None), [(c.source, c.page) for c in chunks])
-            # Les pages sont concaténées : deux pages courtes forment un passage, pages 1 à 3.
+            # Pages are joined: two short pages form one passage, pages 1 to 3.
             self.assertEqual([(c.page, c.page_fin) for c in chunks if c.source == "sample.PDF"], [(1, 3)])
             self.assertIn("sample.PDF, p. 2: no extractable text", issues)
             self.assertIn("ignored.csv: unsupported format", issues)
@@ -96,7 +96,7 @@ class RagTests(unittest.TestCase):
         case = CaseFile(
             langue="nl", questions_juridiques=["Vraag?", " Vraag? ", " "]
         )
-        app = build_graph(extracteur=lambda _: case)
+        app = build_graph(extractor=lambda _: case)
         config = {"configurable": {"thread_id": "research-test"}}
         out = app.invoke({"messages": [("user", "Een vraag")]}, config)
         self.assertIsInstance(app.get_state(config).values["case_file"], CaseFile)
@@ -118,7 +118,7 @@ class RagTests(unittest.TestCase):
     def test_context_keeps_regional_order_without_duplicates(self):
         case = CaseFile(cas_usage=["chomage", "embauche"], region_domicile="flandre")
         self.assertEqual(
-            construire_contexte_rag(case)["niveaux"],
+            build_rag_context(case)["niveaux"],
             ["ue", "federal", "flandre", "wallonie", "bruxelles", "communaute_germanophone"],
         )
 

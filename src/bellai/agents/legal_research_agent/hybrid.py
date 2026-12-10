@@ -1,13 +1,13 @@
-"""Recherche hybride : BM25 (rank-bm25) et vecteurs (Chroma) fusionnés par RRF.
+"""Hybrid search: BM25 (rank-bm25) and vectors (Chroma) fused with RRF.
 
-Choix (étape 3) :
-- BM25 avec la bibliothèque rank-bm25 (seule dépendance : numpy, déjà présent) ;
-- index BM25 en mémoire, reconstruit depuis la collection Chroma active et gardé en cache
-  par nom de collection : il suit toujours l'index publié, sans fichier en plus ;
-- 20 candidats par liste avant fusion, puis top_k passages pour le modèle ;
-- le texte indexé par BM25 commence par un en-tête de métadonnées (source, titre et
-  numéro d'article), qui n'est pas embeddé : « article 37/2 » ou « CCT n° 109 » trouvent
-  l'article lui-même plutôt que les passages qui le citent.
+Choices (step 3):
+- BM25 with the rank-bm25 library (only dependency: numpy, already present);
+- in-memory BM25 index, rebuilt from the active Chroma collection and cached by collection
+  name: it always follows the published index, with no extra file;
+- 20 candidates per list before fusion, then top_k passages for the model;
+- the text indexed by BM25 starts with a metadata header (source, title and article number)
+  that is not embedded: "article 37/2" or "CCT n° 109" find the article itself rather than
+  the passages that cite it.
 """
 
 from __future__ import annotations
@@ -25,20 +25,20 @@ from .index import Match, _chunk, query
 
 RRF_K = 60
 CANDIDATES = 20
-ARTICLE_WEIGHT = 3  # répétitions de « article N » dans l'en-tête BM25
+ARTICLE_WEIGHT = 3  # repetitions of "article N" in the BM25 header
 
-# Garde les références entières : « 37/2 », « 2014 » ; sépare le reste en mots.
+# Keeps references whole ("37/2", "2014"); splits the rest into words.
 _TOKEN = re.compile(r"\d+(?:/\d+)*|[a-z]+")
 
 
 def tokenize(text: str) -> list[str]:
-    """Minuscules, sans accents ; les numéros d'article comme « 37/2 » restent entiers."""
+    """Lowercase, without accents; article numbers such as "37/2" stay whole."""
     text = unicodedata.normalize("NFKD", text.lower())
     return _TOKEN.findall("".join(c for c in text if not unicodedata.combining(c)))
 
 
 def bm25_text(chunk: Chunk) -> str:
-    """Texte indexé par BM25 : en-tête de métadonnées, puis le passage."""
+    """Text indexed by BM25: metadata header, then the passage."""
     head = [(chunk.source_id or "").replace("_", " "), chunk.titre or ""]
     if chunk.article:
         head += [f"article {chunk.article}"] * ARTICLE_WEIGHT
@@ -46,7 +46,7 @@ def bm25_text(chunk: Chunk) -> str:
 
 
 def matches_where(metadata: dict, where: dict | None) -> bool:
-    """Évalue en Python le sous-ensemble du filtre Chroma utilisé par filtering.py."""
+    """Evaluates in Python the subset of the Chroma filter used by filtering.py."""
     if not where:
         return True
     if "$and" in where:
@@ -66,13 +66,13 @@ def matches_where(metadata: dict, where: dict | None) -> bool:
 
 
 class LexicalIndex:
-    """Index BM25 des passages d'une collection Chroma."""
+    """BM25 index of the passages of a Chroma collection."""
 
     def __init__(self, ids: Sequence[str], metadatas: Sequence[dict], documents: Sequence[str]):
         self.chunks = [_chunk(i, m, d) for i, m, d in zip(ids, metadatas, documents, strict=True)]
         self.metadatas = list(metadatas)
         corpus = [tokenize(bm25_text(chunk)) for chunk in self.chunks]
-        # BM25Okapi refuse un corpus vide.
+        # BM25Okapi rejects an empty corpus.
         self.bm25 = BM25Okapi(corpus) if corpus else None
 
     @classmethod
@@ -81,7 +81,7 @@ class LexicalIndex:
         return cls(data["ids"], data["metadatas"], data["documents"])
 
     def search(self, question: str, n: int, where: dict | None = None) -> list[Match]:
-        """Les n passages au meilleur score BM25 parmi ceux qui passent le filtre."""
+        """The n passages with the best BM25 score among those that pass the filter."""
         tokens = tokenize(question)
         if self.bm25 is None or not tokens:
             return []
@@ -98,10 +98,10 @@ _CACHE: dict[str, LexicalIndex] = {}
 
 
 def lexical_index(collection: Collection) -> LexicalIndex:
-    """Index BM25 de la collection, construit une fois par processus.
+    """BM25 index of the collection, built once per process.
 
-    Chaque ingestion publie une nouvelle collection (nom unique) : le cache par nom ne sert
-    jamais un index périmé. On ne garde que la dernière collection vue.
+    Each ingestion publishes a new collection (unique name): the cache by name never serves a
+    stale index. Only the last collection seen is kept.
     """
     index = _CACHE.get(collection.name)
     if index is None:
@@ -111,10 +111,10 @@ def lexical_index(collection: Collection) -> LexicalIndex:
 
 
 def rrf(rankings: Sequence[Sequence[Match]], k: int = RRF_K) -> list[Match]:
-    """Reciprocal Rank Fusion : somme de 1 / (k + rang) ; le score rendu est ce total.
+    """Reciprocal Rank Fusion: sum of 1 / (k + rank); the returned score is that total.
 
-    Ex aequo (fréquents quand deux listes inversent leurs premiers passages) : le rang dans
-    la première liste départage, puis celui de la deuxième, etc.
+    Ties (frequent when two lists swap their first passages) are broken by the rank in the
+    first list, then in the second, etc.
     """
     scores: dict[str, float] = {}
     ranks: dict[str, list[float]] = {}
@@ -137,9 +137,9 @@ def hybrid_query(
     where: dict | None = None,
     candidates: int = CANDIDATES,
 ) -> list[Match]:
-    """Fusionne les candidats BM25 et vectoriels (même filtre) et garde les k premiers.
+    """Fuses the BM25 and vector candidates (same filter) and keeps the first k.
 
-    BM25 est passé en premier : à égalité, la correspondance exacte des termes l'emporte.
+    BM25 is passed first: on a tie, the exact term match wins.
     """
     n = max(candidates, k)
     dense = query(collection, vector, n, where)

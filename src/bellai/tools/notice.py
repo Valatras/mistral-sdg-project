@@ -1,18 +1,17 @@
-"""Calcul du délai de préavis (loi du 3 juillet 1978, art. 37/1, 37/2 et 37/4).
+"""Notice period calculation (law of 3 July 1978, art. 37/1, 37/2 and 37/4).
 
-Fonction fixe : aucun appel LLM. La grille vient du texte de l'article 37/2 du corpus
-(fichier_rag/, version du 1er août 2026), validée par l'équipe. Le seul écart :
-- moins de six mois d'ancienneté, congé par l'employeur : le corpus indique « une semaine »,
-  la valeur légale donnée par l'équipe est 5 semaines à 5 mois. Les autres tranches de moins
-  de six mois ne sont pas connues : le calcul renvoie « hors périmètre » plutôt qu'une valeur
-  inventée.
+Fixed function: no LLM call. The grid comes from the text of article 37/2 in the corpus
+(fichier_rag/, version of 1 August 2026), validated by the team. The only discrepancy:
+- under six months of seniority, notice given by the employer: the corpus says "one week",
+  the legal value given by the team is 5 weeks at 5 months. The other brackets under six
+  months are not known: the calculation returns "out of scope" rather than an invented value.
 
-Périmètre (étape 4, option A) : contrats ayant pris cours à partir du 1er janvier 2014,
-congé donné par l'employeur (§ 1er) ou par le travailleur (§ 2). Hors périmètre : contrats
-antérieurs (calcul en deux parties, loi du 26 décembre 2013, art. 67 à 69, dont les règles au
-31/12/2013 ne sont pas dans le corpus), pension (art. 37/6), RCC (art. 37/11), contre-préavis
-(§ 3), motif grave, contrat à durée déterminée. La date de fin du préavis n'est pas calculée :
-elle dépend des suspensions (art. 37/7, 38).
+Scope (step 4, option A): contracts that started on or after 1 January 2014, notice given by
+the employer (§ 1) or by the worker (§ 2). Out of scope: earlier contracts (two-part
+calculation, law of 26 December 2013, art. 67 to 69, whose rules as of 31/12/2013 are not in
+the corpus), retirement (art. 37/6), RCC (art. 37/11), counter-notice (§ 3), serious
+misconduct, fixed-term contracts. The end date of the notice is not calculated: it depends on
+suspensions (art. 37/7, 38).
 """
 
 from __future__ import annotations
@@ -20,92 +19,92 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Literal, NotRequired, TypedDict
 
-from ..agents.intake_agent.normalisation import mois_complets
+from ..agents.intake_agent.normalisation import full_months
 
-Initiateur = Literal["employeur", "travailleur"]
-STATUT_UNIQUE = date(2014, 1, 1)
+Initiator = Literal["employeur", "travailleur"]
+SINGLE_STATUS_DATE = date(2014, 1, 1)
 SOURCE = "law_1978"
 
-# Hypothèses que la signature ne permet pas de vérifier : à afficher avec le résultat.
-HYPOTHESES = (
+# Assumptions the signature cannot check: shown with the result.
+ASSUMPTIONS = (
     "contrat à durée indéterminée ayant pris cours à partir du 1er janvier 2014",
     "ni motif grave, ni pension (art. 37/6), ni RCC (art. 37/11), ni contre-préavis (art. 37/2, § 3)",
     "date de fin non calculée : elle dépend des suspensions (art. 37/7 et 38)",
 )
 
-# (ancienneté minimale en mois, semaines), par ordre croissant ; art. 37/2, § 1er.
-GRILLE_EMPLOYEUR = (
+# (minimum seniority in months, weeks), in increasing order; art. 37/2, § 1.
+EMPLOYER_GRID = (
     (6, 6), (9, 7), (12, 8), (15, 9), (18, 10), (21, 11), (24, 12), (36, 13), (48, 15),
 )
-# Art. 37/2, § 2 (texte du corpus).
-GRILLE_TRAVAILLEUR = (
+# Art. 37/2, § 2 (corpus text).
+WORKER_GRID = (
     (0, 1), (6, 3), (12, 4), (18, 5), (24, 6), (48, 7), (60, 9), (72, 10), (84, 12), (96, 13),
 )
 
 
-class Preavis(TypedDict):
+class NoticePeriod(TypedDict):
     statut: Literal["calcule", "hors_perimetre"]
-    initiateur: Initiateur
-    debut_preavis: str                # AAAA-MM-JJ, lundi qui suit la semaine de notification
-    anciennete_mois: int              # au début du préavis (art. 37/4)
+    initiateur: Initiator
+    debut_preavis: str                # YYYY-MM-DD, Monday after the notification week
+    anciennete_mois: int              # when the notice starts (art. 37/4)
     semaines: int | None
     articles: list[str]
-    raison: NotRequired[str]          # si hors périmètre
+    raison: NotRequired[str]          # if out of scope
     hypotheses: list[str]
 
 
-def debut_preavis(notification: date) -> date:
-    """Art. 37/1 : le préavis prend cours le lundi suivant la semaine de la notification."""
+def notice_start(notification: date) -> date:
+    """Art. 37/1: the notice starts on the Monday after the week of the notification."""
     return notification + timedelta(days=7 - notification.weekday())
 
 
-def _palier(grille: tuple[tuple[int, int], ...], mois: int) -> int:
-    return next(semaines for minimum, semaines in reversed(grille) if mois >= minimum)
+def _grid_step(grid: tuple[tuple[int, int], ...], months: int) -> int:
+    return next(weeks for minimum, weeks in reversed(grid) if months >= minimum)
 
 
-def semaines_employeur(mois: int) -> int:
-    """Art. 37/2, § 1er, à partir de six mois d'ancienneté."""
-    if mois < 6:
-        raise ValueError("Grille de moins de six mois à confirmer.")
-    ans = mois // 12
-    if ans < 5:
-        return _palier(GRILLE_EMPLOYEUR, mois)
-    # À partir de cinq ans : trois semaines par année entamée (5 ans → 18, 19 ans → 60),
-    # puis deux semaines pour la vingtième (20 ans → 62), puis une semaine par année.
-    if ans < 20:
-        return 15 + 3 * (ans - 4)
-    return 62 + (ans - 20)
+def employer_weeks(months: int) -> int:
+    """Art. 37/2, § 1, from six months of seniority."""
+    if months < 6:
+        raise ValueError("The grid under six months is still to be confirmed.")
+    years = months // 12
+    if years < 5:
+        return _grid_step(EMPLOYER_GRID, months)
+    # From five years: three weeks per started year (5 years → 18, 19 years → 60),
+    # then two weeks for the twentieth (20 years → 62), then one week per year.
+    if years < 20:
+        return 15 + 3 * (years - 4)
+    return 62 + (years - 20)
 
 
-def semaines_travailleur(mois: int) -> int:
+def worker_weeks(months: int) -> int:
     """Art. 37/2, § 2."""
-    return _palier(GRILLE_TRAVAILLEUR, mois)
+    return _grid_step(WORKER_GRID, months)
 
 
-def compute_notice_period(start_date: date, notice_date: date, initiated_by: Initiateur) -> Preavis:
-    """Délai de préavis en semaines, ou « hors périmètre » avec la raison."""
+def compute_notice_period(start_date: date, notice_date: date, initiated_by: Initiator) -> NoticePeriod:
+    """Notice period in weeks, or "out of scope" with the reason."""
     if initiated_by not in ("employeur", "travailleur"):
-        raise ValueError("initiated_by doit valoir « employeur » ou « travailleur ».")
+        raise ValueError('initiated_by must be "employeur" or "travailleur".')
     if notice_date < start_date:
-        raise ValueError("La notification précède le début du contrat.")
-    debut = debut_preavis(notice_date)
-    mois = mois_complets(start_date, debut)
-    paragraphe = "§ 1er" if initiated_by == "employeur" else "§ 2"
-    resultat = Preavis(
-        statut="calcule", initiateur=initiated_by, debut_preavis=debut.isoformat(),
-        anciennete_mois=mois, semaines=None,
-        articles=[f"{SOURCE} art. 37/1", f"{SOURCE} art. 37/2 {paragraphe}", f"{SOURCE} art. 37/4"],
-        hypotheses=list(HYPOTHESES),
+        raise ValueError("The notification precedes the start of the contract.")
+    start = notice_start(notice_date)
+    months = full_months(start_date, start)
+    paragraph = "§ 1er" if initiated_by == "employeur" else "§ 2"
+    result = NoticePeriod(
+        statut="calcule", initiateur=initiated_by, debut_preavis=start.isoformat(),
+        anciennete_mois=months, semaines=None,
+        articles=[f"{SOURCE} art. 37/1", f"{SOURCE} art. 37/2 {paragraph}", f"{SOURCE} art. 37/4"],
+        hypotheses=list(ASSUMPTIONS),
     )
-    if start_date < STATUT_UNIQUE:
-        return {**resultat, "statut": "hors_perimetre", "raison": (
+    if start_date < SINGLE_STATUS_DATE:
+        return {**result, "statut": "hors_perimetre", "raison": (
             "Contrat antérieur au 1er janvier 2014 : calcul en deux parties (loi du 26 décembre 2013, "
             "art. 67 à 69) non couvert."
         )}
-    if initiated_by == "employeur" and mois < 6:
-        return {**resultat, "statut": "hors_perimetre", "raison": (
+    if initiated_by == "employeur" and months < 6:
+        return {**result, "statut": "hors_perimetre", "raison": (
             "Moins de six mois d'ancienneté : la grille du corpus (« une semaine ») diffère de la valeur "
             "légale communiquée ; tranches à confirmer."
         )}
-    semaines = semaines_employeur(mois) if initiated_by == "employeur" else semaines_travailleur(mois)
-    return {**resultat, "semaines": semaines}
+    weeks = employer_weeks(months) if initiated_by == "employeur" else worker_weeks(months)
+    return {**result, "semaines": weeks}

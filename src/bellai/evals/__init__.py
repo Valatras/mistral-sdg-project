@@ -1,1 +1,1 @@
-"""Scripts d'évaluation (appels API explicites, jamais lancés par les tests)."""
+"""Evaluation scripts (explicit API calls, never run by the tests)."""

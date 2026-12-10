@@ -12,57 +12,58 @@ from pathlib import Path
 
 from .metadata import METADATA_FILE, DocumentMetadata, load_metadata, table_key
 
-# Extensions reconnues à l’ingestion, indépendamment de la casse.
+# Extensions accepted at ingestion, case-insensitive.
 SUPPORTED = {".pdf", ".txt", ".md"}
-# Repère les débuts d’articles : « Art. 37/2. », « Art. 2bis », « Article premier »,
-# « Article unique », « Artikel 1 ». Le groupe num capte le numéro.
+# Finds article starts: "Art. 37/2.", "Art. 2bis", "Article premier", "Article unique",
+# "Artikel 1". The num group captures the number.
 SUFFIXES = r"bis|ter|quater|quinquies|sexies|septies|octies|novies|decies"
 ARTICLE = re.compile(
     r"(?im)^[ \t]*(?:art(?:ikel|icle)?\.?)[ \t]+"
     rf"(?P<num>\d+(?:er|re)?(?:/\d+)*(?:[ \t]*-[ \t]*\d+(?:/\d+)*)?(?:[ \t]*(?:{SUFFIXES})\b)?|premier\b|unique\b)"
-    # Un en-tête est suivi d’un point, d’une fin de ligne, d’un §, d’une parenthèse ou d’une
-    # majuscule ; un renvoi dans le texte (« article 37, § 1er », « article 5 de la loi ») ne l’est pas.
+    # A heading is followed by a period, an end of line, a §, a bracket or a capital letter;
+    # a cross-reference in the text ("article 37, § 1er", "article 5 de la loi") is not.
     r"(?=[ \t]*(?:[.:]|$)|[ \t]+(?-i:[§(\[<«A-ZÀ-Ý]))"
 )
-# Lignes de structure sans contenu : titres de chapitre, de section, entrées de table des matières.
+# Structural lines without content: chapter and section titles, table of contents entries.
 STRUCTURAL = re.compile(
     r"(?i)^[\s.:–-]*(?:(?:titre|chapitre|section|sous-section|livre|partie|titel|hoofdstuk|"
     r"afdeling|onderafdeling|table des matières|inhoud\w*)\b.*|\(\s*\.\.\.\s*-\s*\.\.\.\s*\)|[ivxlc\d]+\.?)?\s*$"
 )
-# Coupures préférées, dans l’ordre : avant un paragraphe « § 2. », puis ligne vide, phrase, ligne, espace.
+# Preferred cuts, in order: before a "§ 2." paragraph, then blank line, sentence, line, space.
 CUT_PATTERNS = tuple(
     re.compile(pattern) for pattern in (r"\n(?=[ \t]*§[ \t]*\d)", r"\n\s*\n", r"[.!?]\s+", r"\n", r"\s+")
 )
 
 
 @dataclass(frozen=True)
-# Passage de texte indexable et informations permettant de retrouver sa source.
+# Indexable text passage and the information needed to find its source.
+# Field names match the Chroma metadata keys and metadata.json: they stay in French.
 class Chunk:
-    # Identifiant stable dérivé de l’emplacement et du texte du passage.
+    # Stable ID derived from the passage's location and text.
     id: str
-    # Chemin du fichier relatif à la racine du corpus.
+    # File path relative to the corpus root.
     source: str
-    # Numéro de page PDF à partir de 1, ou None pour un fichier texte.
+    # PDF page number starting at 1, or None for a text file.
     page: int | None
-    # Contenu utilisé pour l’embedding et transmis au modèle si le passage est retenu.
+    # Content used for the embedding and sent to the model if the passage is selected.
     text: str
-    # Métadonnées juridiques (metadata.json). Vides si le corpus n’a pas de table ou si le
-    # fichier n’y figure pas. Placées en dernier avec des valeurs par défaut : le code qui
-    # construit Chunk(id, source, page, text) reste valable.
-    chunk_id: str | None = None          # identifiant lisible, ex. law_1978_art_37_2_v20260801_1
-    source_id: str | None = None         # ex. law_1978
-    article: str | None = None           # ex. 37/2
-    version_date: str | None = None      # AAAA-MM-JJ
+    # Legal metadata (metadata.json). Empty if the corpus has no table or the file is not in
+    # it. Placed last with default values: code that builds Chunk(id, source, page, text)
+    # keeps working.
+    chunk_id: str | None = None          # readable ID, e.g. law_1978_art_37_2_v20260801_1
+    source_id: str | None = None         # e.g. law_1978
+    article: str | None = None           # e.g. 37/2
+    version_date: str | None = None      # YYYY-MM-DD
     themes: tuple[str, ...] = ()
     niveau: str | None = None
     langue: str | None = None
-    # Dernière page PDF du passage quand il déborde sur la page suivante, sinon None.
+    # Last PDF page of the passage when it runs onto the next page, else None.
     page_fin: int | None = None
-    # Titre du document (metadata.json), utilisé par la recherche lexicale BM25.
+    # Document title (metadata.json), used by the BM25 lexical search.
     titre: str | None = None
 
 
-# Identifiant lisible : article et version quand l’article est connu, sinon page et position.
+# Readable ID: article and version when the article is known, else page and position.
 def readable_chunk_id(
     source_id: str, article: str | None, version_date: str | None, page: int | None, number: int
 ) -> str:
@@ -73,14 +74,14 @@ def readable_chunk_id(
     return f"{source_id}_p{page}_{number}" if page is not None else f"{source_id}_{number}"
 
 
-# Lit le document et renvoie une liste de couples (numéro de page, texte).
+# Reads the document and returns a list of (page number, text) pairs.
 def read_pages(path: Path) -> list[tuple[int | None, str]]:
     if path.suffix.lower() != ".pdf":
-        # Lit le fichier texte d’un seul bloc. utf-8-sig accepte un éventuel BOM.
+        # Reads the text file in one block. utf-8-sig accepts an optional BOM.
         return [(None, path.read_text(encoding="utf-8-sig"))]
 
     try:
-        # Poppler extrait le texte UTF-8 sur stdout en conservant la disposition des lignes.
+        # Poppler writes UTF-8 text to stdout, keeping the line layout.
         result = subprocess.run(
             ["pdftotext", "-enc", "UTF-8", "-layout", str(path.resolve()), "-"],
             capture_output=True, check=True, timeout=120,
@@ -89,17 +90,17 @@ def read_pages(path: Path) -> list[tuple[int | None, str]]:
         raise RuntimeError("PDF extraction requires pdftotext (Poppler).") from None
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"pdftotext exited with status {exc.returncode}") from None
-    # Sépare les pages sur les sauts de page et retire le séparateur final.
+    # Splits pages on form feeds and removes the final separator.
     pages = result.stdout.decode("utf-8").removesuffix("\f").split("\f")
-    # Associe les textes à leurs pages PDF en conservant la position des pages vides.
+    # Pairs texts with their PDF pages, keeping the position of empty pages.
     return list(enumerate(pages, 1))
 
 
 def strip_repeated_edges(pages: list[tuple[int | None, str]]) -> list[tuple[int | None, str]]:
-    """Retire les en-têtes et pieds de page répétés (« page 24 / 61 », « Copyright Moniteur belge »).
+    """Removes repeated headers and footers ("page 24 / 61", "Copyright Moniteur belge").
 
-    La première ou la dernière ligne d’une page est retirée si, chiffres et espaces normalisés,
-    elle revient en bord de page sur au moins 3 pages et la moitié des pages.
+    The first or last line of a page is removed if, with digits and spaces normalised, it
+    comes back at a page edge on at least 3 pages and half of the pages.
     """
     def key(line: str) -> str:
         return re.sub(r"\s+", " ", re.sub(r"\d+", "#", line.strip()))
@@ -130,16 +131,15 @@ def _article_number(raw: str) -> str:
 
 
 def article_sections(text: str) -> list[tuple[int, int, str | None]]:
-    """Découpe le texte en sections (début, fin, article). La section avant le premier article,
-    et les entrées de table des matières (« Art. 2-12 », « Art. 5 » suivi d’un titre), n’ont pas
-    d’article."""
+    """Splits the text into (start, end, article) sections. The section before the first article,
+    and table of contents entries ("Art. 2-12", "Art. 5" followed by a title), have no article."""
     candidates = list(ARTICLE.finditer(text))
     heads: list[tuple[int, str]] = []
     for i, match in enumerate(candidates):
         number = _article_number(match["num"])
         end = candidates[i + 1].start() if i + 1 < len(candidates) else len(text)
-        # Entrée de table des matières : une plage (« Art. 2-12 »), ou un en-tête suivi directement
-        # d’un titre de structure (« Art. 5 » puis « CHAPITRE III »), ou rien du tout.
+        # Table of contents entry: a range ("Art. 2-12"), or a heading directly followed by a
+        # structural title ("Art. 5" then "CHAPITRE III"), or nothing at all.
         first = next((line for line in text[match.end():end].splitlines() if line.strip(" \t.")), "")
         if "-" in number or STRUCTURAL.match(first.strip(" \t.")):
             continue
@@ -154,14 +154,14 @@ def article_sections(text: str) -> list[tuple[int, int, str | None]]:
 
 
 def _windows(text: str, left: int, right: int, size: int, overlap: int) -> Iterator[tuple[int, int]]:
-    """Fenêtres (début, fin) d’au plus size caractères dans text[left:right], coupures naturelles."""
+    """(start, end) windows of at most size characters in text[left:right], with natural cuts."""
     start = left
     while start < right:
         end = min(start + size, right)
         if end < right:
-            # Cherche une coupure dans la seconde moitié et garantit que la fenêtre avance malgré le recouvrement.
+            # Looks for a cut in the second half and makes sure the window moves on despite the overlap.
             minimum = start + max(size // 2, overlap + 1)
-            # Préfère un paragraphe, puis une phrase, une ligne ou un espace.
+            # Prefers a paragraph, then a sentence, a line or a space.
             for pattern in CUT_PATTERNS:
                 cut_end = max((cut.end() for cut in pattern.finditer(text, minimum, end)), default=0)
                 if cut_end:
@@ -170,16 +170,16 @@ def _windows(text: str, left: int, right: int, size: int, overlap: int) -> Itera
         yield start, end
         if end == right:
             break
-        # Reprend les derniers caractères de la fenêtre précédente.
+        # Repeats the last characters of the previous window.
         start = end - overlap
 
 
 def split_spans(text: str, size: int, overlap: int) -> Iterator[tuple[int, int, str | None, str]]:
-    """Passages (début, fin, article, texte) : jamais à cheval sur deux articles."""
+    """(start, end, article, text) passages: never spanning two articles."""
     if not 0 <= overlap < size:
         raise ValueError("Chunk settings must satisfy 0 <= overlap < size.")
     for left, right, article in article_sections(text):
-        # Ignore les blancs en bord de section pour que les positions désignent du texte.
+        # Skips whitespace at section edges so that positions point at text.
         left += len(text[left:right]) - len(text[left:right].lstrip())
         right -= len(text[left:right]) - len(text[left:right].rstrip())
         for start, end in _windows(text, left, right, size, overlap):
@@ -187,32 +187,32 @@ def split_spans(text: str, size: int, overlap: int) -> Iterator[tuple[int, int, 
                 yield start, end, article, chunk
 
 
-# Produit des passages d’au plus size caractères.
-# overlap fixe le recouvrement des fenêtres au sein d’une même section.
+# Produces passages of at most size characters.
+# overlap sets how much windows overlap within a section.
 def split_text(text: str, size: int, overlap: int) -> Iterator[str]:
-    """Préserve les sections courtes et privilégie les coupures naturelles."""
+    """Keeps short sections whole and favours natural cuts."""
     for _, _, _, chunk in split_spans(text, size, overlap):
         yield chunk
 
 
-# Parcourt root récursivement et applique size et overlap à chaque page ou fichier texte.
+# Walks root recursively and applies size and overlap to each page or text file.
 def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[str]]:
     if not root.is_dir():
         raise ValueError(f"Document directory does not exist: {root}")
     if not 0 <= overlap < size:
         raise ValueError("Chunk settings must satisfy 0 <= overlap < size.")
     table = load_metadata(root)
-    # Accumule les passages exploitables et les problèmes destinés au rapport d’ingestion.
+    # Collects usable passages and the issues for the ingestion report.
     chunks: list[Chunk] = []
     issues: list[str] = []
     if table is not None:
         present = {table_key(p.relative_to(root).as_posix()) for p in root.rglob("*") if p.is_file()}
         issues.extend(f"{name}: listed in {METADATA_FILE} but not found" for name in table if name not in present)
-    # Trie les chemins pour garantir un ordre de traitement stable.
+    # Sorts paths for a stable processing order.
     for path in sorted(root.rglob("*")):
-        # Construit le chemin affiché dans les citations et les rapports.
+        # Builds the path shown in citations and reports.
         source = path.relative_to(root).as_posix()
-        # Écarte les liens symboliques, qui pourraient pointer hors du corpus.
+        # Skips symbolic links, which could point outside the corpus.
         if path.is_symlink():
             issues.append(f"{source}: skipped symbolic link")
             continue
@@ -231,12 +231,12 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
             meta = table.get(table_key(source))
             if meta is None:
                 issues.append(f"{source}: missing from {METADATA_FILE}")
-        # Concatène les pages pour qu’un article coupé par un saut de page reste d’un seul tenant.
-        # offsets[i] est la position de début de la page numbers[i] dans le texte complet.
+        # Joins pages so that an article split by a page break stays in one piece.
+        # offsets[i] is the start position of page numbers[i] in the full text.
         text, offsets, numbers = "", [], []
         for page, page_text in strip_repeated_edges(pages):
             if not page_text.strip():
-                # Précise la page dans le signalement lorsqu’un numéro est disponible.
+                # Names the page in the issue when a number is available.
                 location = f"{source}, p. {page}" if page is not None else source
                 issues.append(f"{location}: no extractable text")
                 continue
@@ -248,14 +248,14 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
             page = numbers[bisect_right(offsets, start) - 1]
             last = numbers[bisect_right(offsets, end - 1) - 1]
             page_fin = last if last != page else None
-            # Combine chemin, position et texte pour distinguer les passages.
-            # Le préfixe de l’empreinte SHA-256 forme l’identifiant stocké avec le passage.
+            # Combines path, position and text to tell passages apart.
+            # The prefix of the SHA-256 digest is the ID stored with the passage.
             identity = f"{source}\0{number}\0{part}"
             chunk_id = hashlib.sha256(identity.encode()).hexdigest()[:24]
             if meta is None:
                 chunks.append(Chunk(chunk_id, source, page, part, article=article, page_fin=page_fin))
                 continue
-            # Numérotation propre à chaque article (ou à chaque page hors article).
+            # Numbering per article (or per page outside articles).
             per_key[article if article else f"p{page}"] += 1
             chunks.append(Chunk(
                 chunk_id, source, page, part,
@@ -266,5 +266,5 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
                 themes=meta.themes, niveau=meta.niveau, langue=meta.langue, page_fin=page_fin,
                 titre=meta.titre,
             ))
-    # Renvoie les passages extraits et la liste des problèmes rencontrés.
+    # Returns the extracted passages and the list of issues found.
     return chunks, issues

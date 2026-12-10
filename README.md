@@ -54,7 +54,7 @@ L’intake utilise LangGraph et prend en charge deux fournisseurs pour l’extra
 | `mistral` (par défaut) | `INTAKE_MODEL` | `MISTRAL_API_KEY` |
 | `claude` | `CLAUDE_INTAKE_MODEL` | `ANTHROPIC_API_KEY` |
 
-Choisir le fournisseur avec `--provider` ou `INTAKE_PROVIDER=claude`. En Python, passer `extracteur_pour("claude")` (depuis `bellai.agents.intake_agent.graph`) à `build_graph(extracteur=...)`.
+Choisir le fournisseur avec `--provider` ou `INTAKE_PROVIDER=claude`. En Python, passer `extractor_for("claude")` (depuis `bellai.agents.intake_agent.graph`) à `build_graph(extractor=...)`.
 
 ### Essayer l’agent
 
@@ -83,7 +83,7 @@ out["case_file"]     # CaseFile (Pydantic)
 out["contexte_rag"]  # requêtes, langue et indications de thème et de région
 ```
 
-`build_graph(extracteur=...)` accepte n’importe quelle fonction `messages -> CaseFile`. On peut ainsi tester le graphe sans appel API.
+`build_graph(extractor=...)` accepte n’importe quelle fonction `messages -> CaseFile`. On peut ainsi tester le graphe sans appel API.
 
 ### Interface web
 
@@ -115,9 +115,9 @@ Le LLM ne fait que l’extraction des faits. Les calculs et les vérifications s
 - une date de début de contrat dans le futur et un âge improbable sont rejetés ;
 - l’ancienneté est calculée en mois entre la date de début et la notification du licenciement ;
 - pour un licenciement, le délai de préavis est calculé par `src/bellai/tools/notice.py` (`compute_notice_period`) quand les deux dates sont connues. Le préavis prend cours le lundi qui suit la semaine de notification (art. 37/1), et l’ancienneté est mesurée à cette date (art. 37/4) ; elle peut donc dépasser d’un mois celle affichée plus haut. La grille est celle de l’article 37/2 du corpus, validée par l’équipe. Sont hors périmètre, avec la raison affichée : les contrats d’avant 2014 (calcul en deux parties), les contrats à durée déterminée, nettement définis ou intérimaires, et les congés de moins de six mois d’ancienneté donnés par l’employeur (le corpus indique une semaine, la valeur légale communiquée par l’équipe diffère ; tranches à confirmer). Pension, RCC, contre-préavis et motif grave ne sont pas vérifiés : ils sont listés comme hypothèses. La date de fin et l’indemnité ne sont pas calculées ;
-- pour un dossier de chômage, `src/bellai/tools/region.py` (`detect_region`, `infos_region`) indique le service régional de l’emploi compétent selon la région du domicile : Forem, Actiris, VDAB ou ADG, avec la langue officielle. La conversion code postal → région reste celle de `normalisation.py`.
+- pour un dossier de chômage, `src/bellai/tools/region.py` (`detect_region`, `region_info`) indique le service régional de l’emploi compétent selon la région du domicile : Forem, Actiris, VDAB ou ADG, avec la langue officielle. La conversion code postal → région reste celle de `normalisation.py`.
 
-Champs indispensables par thème (`REQUIS` dans `normalisation.py`) :
+Champs indispensables par thème (`REQUIRED_FIELDS` dans `normalisation.py`) :
 
 | Thème | Champs requis |
 |---|---|
@@ -138,7 +138,7 @@ Champs indispensables par thème (`REQUIS` dans `normalisation.py`) :
 
 Les niveaux `ue` et `federal` sont toujours inclus. La région ajoutée dépend du thème : la région du domicile pour le chômage, puisque le service compétent (Forem, Actiris, VDAB ou ADG) en dépend, et la région du lieu de travail pour l’embauche, la discrimination et le licenciement. Si la région est inconnue, toutes les régions sont conservées pour ne pas exclure le bon texte.
 
-La recherche hybride filtre les passages avec ce contexte (`filtering.py`), de la même façon côté vecteurs et côté BM25 : le niveau du passage doit figurer dans `niveaux`, et au moins un de ses thèmes dans `themes`. L’UE et le fédéral sont toujours ajoutés, même si un appelant les oublie. Une liste vide ne filtre pas ce champ (par exemple, le cas « autre » ne filtre pas les thèmes). S’il y a moins de `top_k` passages, la recherche complète d’abord sans les thèmes, puis sans aucun filtre ; les passages du filtre strict restent en tête, et `ResearchFinding.filtre` indique l’étape atteinte (`strict`, `sans_themes` ou `sans_filtre`). La langue ne filtre pas : elle fixe seulement la langue de la réponse, car le droit applicable dépend du lieu et non de la langue de l’utilisateur.
+La recherche hybride filtre les passages avec ce contexte (`filtering.py`), de la même façon côté vecteurs et côté BM25 : le niveau du passage doit figurer dans `niveaux`, et au moins un de ses thèmes dans `themes`. L’UE et le fédéral sont toujours ajoutés, même si un appelant les oublie. Une liste vide ne filtre pas ce champ (par exemple, le cas « autre » ne filtre pas les thèmes). S’il y a moins de `top_k` passages, la recherche complète d’abord sans les thèmes, puis sans aucun filtre ; les passages du filtre strict restent en tête, et `ResearchFinding.filter_stage` indique l’étape atteinte (`strict`, `sans_themes` ou `sans_filtre`). La langue ne filtre pas : elle fixe seulement la langue de la réponse, car le droit applicable dépend du lieu et non de la langue de l’utilisateur.
 
 ### Fichiers
 
@@ -148,7 +148,7 @@ La recherche hybride filtre les passages avec ce contexte (`filtering.py`), de l
 | `prompts.py` | Prompt d’extraction, avec la date du jour injectée |
 | `normalisation.py` | Normalisation, champs requis, questions de clarification (FR et NL), ancienneté |
 | `rag_context.py` | Construction du contexte RAG |
-| `graph.py` | État, nœuds, extracteurs Mistral et Claude, `extracteur_pour()` et `build_graph()` |
+| `graph.py` | État, nœuds, extracteurs Mistral et Claude, `extractor_for()` et `build_graph()` |
 | `__main__.py` | Essai interactif dans le terminal |
 
 ### Évaluation

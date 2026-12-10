@@ -10,14 +10,14 @@ from unittest.mock import Mock
 import chromadb
 
 from bellai.agents.intake_agent.rag_context import REGIONS
-from bellai.agents.intake_agent.schema import CasUsage
+from bellai.agents.intake_agent.schema import UseCase
 from bellai.agents.legal_research_agent.answer import format_source
 from bellai.agents.legal_research_agent.documents import (
     Chunk, article_sections, load_chunks, readable_chunk_id, strip_repeated_edges,
 )
 from bellai.agents.legal_research_agent.index import build_index, load_index, retrieve
 from bellai.agents.legal_research_agent.metadata import (
-    METADATA_FILE, NIVEAUX, THEMES, load_metadata, table_key,
+    METADATA_FILE, LEVELS, THEMES, load_metadata, table_key,
 )
 
 CORPUS = Path(__file__).resolve().parents[1] / "fichier_rag"
@@ -33,8 +33,8 @@ def write_table(root: Path, documents: dict) -> None:
 
 class MetadataTests(unittest.TestCase):
     def test_values_match_intake_context(self):
-        self.assertEqual(set(THEMES), set(typing.get_args(CasUsage)) - {"autre"})
-        self.assertEqual(NIVEAUX, ("ue", "federal", *REGIONS))
+        self.assertEqual(set(THEMES), set(typing.get_args(UseCase)) - {"autre"})
+        self.assertEqual(LEVELS, ("ue", "federal", *REGIONS))
 
     def test_corpus_table_is_valid_and_covers_every_file(self):
         table = load_metadata(CORPUS)
@@ -48,9 +48,9 @@ class MetadataTests(unittest.TestCase):
             (root / "autre.txt").write_text("Sans métadonnées.", encoding="utf-8")
             write_table(root, {"loi.txt": ENTRY, "absent.pdf": {**ENTRY, "source_id": "absent"}})
             chunks, issues = load_chunks(root, 100, 10)
-        loi = next(c for c in chunks if c.source == "loi.txt")
+        law = next(c for c in chunks if c.source == "loi.txt")
         self.assertEqual(
-            (loi.source_id, loi.niveau, loi.themes, loi.langue, loi.version_date, loi.chunk_id),
+            (law.source_id, law.niveau, law.themes, law.langue, law.version_date, law.chunk_id),
             ("law_1978", "federal", ("licenciement", "embauche"), "fr", "2026-08-01", "law_1978_1"),
         )
         self.assertIsNone(next(c for c in chunks if c.source == "autre.txt").source_id)
@@ -102,18 +102,18 @@ class IndexReuseTests(unittest.TestCase):
             self.assertTrue(build_index(path, "model", [self.chunk("1"), self.chunk("2")], embed))
             embed.reset_mock()
 
-            # Sans changement : rien n'est publié, aucun appel d'embedding.
+            # No change: nothing is published, no embedding call.
             self.assertFalse(build_index(path, "model", [self.chunk("1"), self.chunk("2")], embed))
-            # Métadonnée corrigée : nouvelle collection, vecteurs repris.
+            # Fixed metadata: new collection, vectors reused.
             self.assertTrue(build_index(path, "model", [self.chunk("1", "wallonie"), self.chunk("2")], embed))
-            # Un passage ajouté : seul lui est embeddé.
+            # One passage added: only it is embedded.
             self.assertTrue(build_index(path, "model", [self.chunk("1", "wallonie"), self.chunk("2"), self.chunk("3")], embed))
             embed.assert_called_once_with(["Texte 3"])
 
             collection = load_index(path, "model")
             self.assertEqual(collection.get(ids=["1"])["metadatas"][0]["niveau"], "wallonie")
             names = [c.name for c in chromadb.PersistentClient(path=str(path)).list_collections()]
-            self.assertEqual(len(names), 2)  # la collection active et la précédente
+            self.assertEqual(len(names), 2)  # the active collection and the previous one
             self.assertIn(collection.name, names)
 
 
@@ -170,7 +170,7 @@ class ArticleChunkingTests(unittest.TestCase):
              ("licenciement", "embauche"), "fr", 24),
         )
         self.assertEqual([c.chunk_id for c in art], [f"law_1978_art_37_2_v20260801_{n}" for n in range(1, len(art) + 1)])
-        # Le § 2 (préavis donné par le travailleur) reste avec la suite de sa grille, page suivante.
+        # § 2 (notice given by the worker) stays with the rest of its grid, on the next page.
         crossing = next(c for c in art if c.page_fin == 25)
         self.assertIn("Lorsque le congé est donné par le travailleur", crossing.text)
         self.assertIn("cinq semaines", crossing.text)
