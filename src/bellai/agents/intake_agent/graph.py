@@ -69,7 +69,10 @@ def default_extracteur(model: str | None = None) -> Extracteur:
     """Extracteur Mistral (lit MISTRAL_API_KEY dans l'environnement)."""
     from langchain_mistralai import ChatMistralAI
 
-    llm = ChatMistralAI(model=model or INTAKE_MODEL, temperature=0)
+    from ...ecotracker import EcoCallback
+
+    model = model or INTAKE_MODEL
+    llm = ChatMistralAI(model=model, temperature=0, callbacks=[EcoCallback("intake", "mistralai", model)])
     structured = llm.with_structured_output(CaseFile)
     return structured.invoke
 
@@ -93,6 +96,8 @@ def claude_extracteur(model: str = CLAUDE_INTAKE_MODEL) -> Extracteur:
     """Extracteur Claude (lit ANTHROPIC_API_KEY dans l'environnement)."""
     import anthropic
 
+    from ...ecotracker import Chrono, enregistrer
+
     client = anthropic.Anthropic()
     schema_claude = _schema_tout_requis(CaseFile)
     ROLES = {"human": "user", "user": "user", "ai": "assistant", "assistant": "assistant"}
@@ -108,13 +113,19 @@ def claude_extracteur(model: str = CLAUDE_INTAKE_MODEL) -> Extracteur:
             else:
                 history.append({"role": ROLES[role], "content": content})
 
-        response = client.messages.parse(
-            model=model,
-            max_tokens=16000,
-            system=system,
-            messages=history,
-            output_format=schema_claude,         # tous champs requis (voir _schema_tout_requis)
-            output_config={"effort": "low"},     # extraction simple : peu de réflexion nécessaire
+        with Chrono() as chrono:
+            response = client.messages.parse(
+                model=model,
+                max_tokens=16000,
+                system=system,
+                messages=history,
+                output_format=schema_claude,         # tous champs requis (voir _schema_tout_requis)
+                output_config={"effort": "low"},     # extraction simple : peu de réflexion nécessaire
+            )
+        enregistrer(
+            source="intake", provider="anthropic", model=model,
+            input_tokens=response.usage.input_tokens, output_tokens=response.usage.output_tokens,
+            latency=chrono.elapsed,
         )
         if response.stop_reason == "refusal":
             raise RuntimeError("Claude a refusé la requête")

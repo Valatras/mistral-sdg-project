@@ -2,6 +2,7 @@
 
     uv run python -m bellai.web            # puis ouvrir http://127.0.0.1:8000
     uv run python -m bellai.web --port 8080
+    http://127.0.0.1:8000/eco              # dashboard de l'empreinte des appels LLM
 
 Serveur de la bibliothèque standard, accessible seulement depuis cette machine.
 Les récits sont envoyés au fournisseur choisi (Mistral ou Claude), comme avec le terminal.
@@ -24,6 +25,7 @@ from ..agents.legal_research_agent.index import DEFAULT_INDEX
 from ..agents.intake_agent import build_graph
 from ..agents.intake_agent.graph import FOURNISSEURS, extracteur_pour
 from ..agents.legal_research_agent import research_with_mistral
+from .. import ecotracker
 
 ICI = Path(__file__).parent
 STORIES = Path(__file__).resolve().parents[3] / "evals" / "intake_user_stories.json"
@@ -133,6 +135,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             data = (ICI / "index.html").read_bytes()
             self._respond(HTTPStatus.OK, "text/html; charset=utf-8", data)
+        elif self.path in ("/eco", "/eco/"):
+            self._respond(HTTPStatus.OK, "text/html; charset=utf-8", (ICI / "eco.html").read_bytes())
+        elif self.path == "/api/eco":
+            self._json(HTTPStatus.OK, ecotracker.donnees())
         elif self.path == "/api/stories":
             self._json(HTTPStatus.OK, recits())
         elif self.path == "/api/providers":
