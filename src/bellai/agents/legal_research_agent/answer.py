@@ -32,7 +32,10 @@ CITATION = re.compile(r"\[(S\d+)\]")
 
 # Renvoie le chemin de la source et le numéro de page lorsqu’il est disponible.
 def format_source(chunk: Chunk) -> str:
-    return f"{chunk.source}, p. {chunk.page}" if chunk.page is not None else chunk.source
+    if chunk.page is None:
+        return chunk.source
+    pages = f"{chunk.page}-{chunk.page_fin}" if chunk.page_fin is not None else f"{chunk.page}"
+    return f"{chunk.source}, p. {pages}"
 
 
 # Appelle chat avec les consignes et les données encodées en JSON.

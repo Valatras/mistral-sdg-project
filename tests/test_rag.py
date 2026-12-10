@@ -32,7 +32,8 @@ class RagTests(unittest.TestCase):
                 chunks, issues = load_chunks(root, 100, 15)
                 self.assertEqual(chunks, load_chunks(root, 100, 15)[0])
             self.assertIn(("nested/text.txt", None), [(c.source, c.page) for c in chunks])
-            self.assertEqual([c.page for c in chunks if c.source == "sample.PDF"], [1, 3])
+            # Les pages sont concaténées : deux pages courtes forment un passage, pages 1 à 3.
+            self.assertEqual([(c.page, c.page_fin) for c in chunks if c.source == "sample.PDF"], [(1, 3)])
             self.assertIn("sample.PDF, p. 2: no extractable text", issues)
             self.assertIn("ignored.csv: unsupported format", issues)
             self.assertEqual(len({c.id for c in chunks}), len(chunks))

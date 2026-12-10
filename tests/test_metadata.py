@@ -1,7 +1,9 @@
 import json
+import shutil
 import tempfile
 import typing
 import unittest
+import unittest.mock
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -9,7 +11,10 @@ import chromadb
 
 from bellai.agents.intake_agent.rag_context import REGIONS
 from bellai.agents.intake_agent.schema import CasUsage
-from bellai.agents.legal_research_agent.documents import Chunk, load_chunks, readable_chunk_id
+from bellai.agents.legal_research_agent.answer import format_source
+from bellai.agents.legal_research_agent.documents import (
+    Chunk, article_sections, load_chunks, readable_chunk_id, strip_repeated_edges,
+)
 from bellai.agents.legal_research_agent.index import build_index, load_index, retrieve
 from bellai.agents.legal_research_agent.metadata import (
     METADATA_FILE, NIVEAUX, THEMES, load_metadata, table_key,
@@ -114,3 +119,59 @@ class IndexReuseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArticleChunkingTests(unittest.TestCase):
+    def test_article_crossing_a_page_keeps_its_article_and_pages(self):
+        pages = "Art. 1. Début.\fArt. 2. § 1er. Texte du premier paragraphe.\n§ 2. Suite\fqui continue ici.\f"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "loi.pdf").touch()
+            write_table(root, {"loi.pdf": ENTRY})
+            with unittest.mock.patch(
+                "bellai.agents.legal_research_agent.documents.subprocess.run",
+                return_value=Mock(stdout=pages.encode()),
+            ):
+                chunks, _ = load_chunks(root, 1200, 100)
+        self.assertEqual([(c.article, c.page, c.page_fin) for c in chunks], [("1", 1, None), ("2", 2, 3)])
+        self.assertIn("§ 2. Suite\nqui continue ici.", chunks[1].text)
+        self.assertEqual(chunks[1].chunk_id, "law_1978_art_2_v20260801_1")
+        self.assertEqual(format_source(chunks[1]), "loi.pdf, p. 2-3")
+
+    def test_table_of_contents_and_references_are_not_articles(self):
+        text = (
+            "Table des matières\nCHAPITRE 1er. - Général\nArt. 1\nCHAPITRE 2. - Licenciement\n"
+            "Art. 2-12\n\nTexte\nArt. 1. La présente loi s'applique.\nArt. 2bis. Voir\n"
+            "article 37, § 1er, et\narticle 5 de la loi.\nArtikel 3. Dit decreet.\nArticle premier\nUn texte."
+        )
+        self.assertEqual([article for _, _, article in article_sections(text)], [None, "1", "2bis", "3", "1"])
+
+    def test_repeated_page_edges_are_removed(self):
+        pages = [(n, f"Titre courant\nContenu {n}\nEn vigueur du 01/08/26 au ...    page {n} / 9") for n in range(1, 5)]
+        cleaned = strip_repeated_edges(pages)
+        self.assertEqual([text.strip() for _, text in cleaned], [f"Contenu {n}" for n in range(1, 5)])
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "pdftotext (Poppler) requis")
+    def test_article_37_2_of_the_1978_law(self):
+        name = "130374_Loi_relative_aux_contrats_de_travail_01-08-2026-.pdf"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copy(CORPUS / name, root / name)
+            data = json.loads((CORPUS / METADATA_FILE).read_text(encoding="utf-8"))
+            write_table(root, {name: data["documents"][name]})
+            chunks, issues = load_chunks(root, 1200, 150)
+        self.assertEqual(issues, [])
+        art = [c for c in chunks if c.article == "37/2"]
+        first = art[0]
+        self.assertTrue(first.text.startswith("Art. 37/2. § 1er."))
+        self.assertEqual(
+            (first.chunk_id, first.source_id, first.version_date, first.niveau, first.themes, first.langue, first.page),
+            ("law_1978_art_37_2_v20260801_1", "law_1978", "2026-08-01", "federal",
+             ("licenciement", "embauche"), "fr", 24),
+        )
+        self.assertEqual([c.chunk_id for c in art], [f"law_1978_art_37_2_v20260801_{n}" for n in range(1, len(art) + 1)])
+        # Le § 2 (préavis donné par le travailleur) reste avec la suite de sa grille, page suivante.
+        crossing = next(c for c in art if c.page_fin == 25)
+        self.assertIn("Lorsque le congé est donné par le travailleur", crossing.text)
+        self.assertIn("cinq semaines", crossing.text)
+        self.assertFalse(any("En vigueur du" in c.text for c in chunks))
