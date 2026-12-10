@@ -19,11 +19,34 @@ from .documents import Chunk
 
 Embed = Callable[[list[str]], list[list[float]]]
 DEFAULT_INDEX = Path(".bellai/chroma")
+COLLECTION_PREFIX = "passages-"
+BATCH = 32
+# Chunk fields copied as is into the Chroma metadata (None and empty lists omitted).
+_FIELDS = ("chunk_id", "source_id", "article", "version_date", "niveau", "langue", "page_fin", "titre")
 
 
 class Match(NamedTuple):
     chunk: Chunk
     score: float
+
+
+def chunk_metadata(chunk: Chunk) -> dict:
+    """Chroma metadata of a passage. Chroma rejects None and empty lists."""
+    metadata: dict = {"source": chunk.source}
+    if chunk.page is not None:
+        metadata["page"] = chunk.page
+    metadata.update((name, getattr(chunk, name)) for name in _FIELDS if getattr(chunk, name) is not None)
+    if chunk.themes:
+        metadata["themes"] = list(chunk.themes)
+    return metadata
+
+
+def _chunk(id_: str, metadata: dict, document: str) -> Chunk:
+    return Chunk(
+        id_, metadata["source"], metadata.get("page"), document,
+        **{name: metadata.get(name) for name in _FIELDS},
+        themes=tuple(metadata.get("themes") or ()),
+    )
 
 
 def _validate_vectors(vectors: list[list[float]], count: int) -> None:
@@ -89,7 +112,11 @@ def build_index(
     if path.is_file():
         raise ValueError("Pass a directory to --index for Chroma.")
 
-    fingerprint = hashlib.sha256("\n".join(chunk.id for chunk in chunks).encode()).hexdigest()
+    # The fingerprint covers the metadata: fixing metadata.json publishes a new collection,
+    # with no embedding call since vectors are reused by ID.
+    fingerprint = hashlib.sha256("\n".join(
+        json.dumps([chunk.id, chunk_metadata(chunk)], ensure_ascii=False, sort_keys=True) for chunk in chunks
+    ).encode()).hexdigest()
     client = chromadb.PersistentClient(path=str(path.resolve()))
     active = _active_collection(path, client)
     metadata = {"model": model, "fingerprint": fingerprint}
@@ -102,7 +129,8 @@ def build_index(
     cached = {}
     if legacy_path is not None and not rebuild and active is None:
         cached = _legacy_vectors(legacy_path, model, chunks)
-    name = f"passages-{uuid4().hex}"
+    reusable = None if rebuild or active is None or (active.metadata or {}).get("model") != model else active
+    name = f"{COLLECTION_PREFIX}{uuid4().hex}"
     collection = client.create_collection(
         name,
         metadata=metadata,
@@ -111,8 +139,10 @@ def build_index(
     )
     temporary = None
     try:
-        for start in range(0, len(chunks), 32):
-            batch = chunks[start:start + 32]
+        for start in range(0, len(chunks), BATCH):
+            batch = chunks[start:start + BATCH]
+            if reusable is not None:
+                cached.update(_stored_vectors(reusable, [chunk.id for chunk in batch if chunk.id not in cached]))
             missing = [chunk for chunk in batch if chunk.id not in cached]
             if missing:
                 generated = embed([chunk.text for chunk in missing])
@@ -124,10 +154,7 @@ def build_index(
                 ids=[chunk.id for chunk in batch],
                 embeddings=vectors,
                 documents=[chunk.text for chunk in batch],
-                metadatas=[
-                    {"source": chunk.source, **({"page": chunk.page} if chunk.page is not None else {})}
-                    for chunk in batch
-                ],
+                metadatas=[chunk_metadata(chunk) for chunk in batch],
             )
         # Publish only complete collections. Previous readers can finish on their own collection.
         with NamedTemporaryFile(dir=path, mode="w", encoding="utf-8", delete=False) as handle:
@@ -143,21 +170,59 @@ def build_index(
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+    _purge(client, keep={name, *([active.name] if active is not None else [])})
     return True
 
 
-def retrieve(collection: Collection, question: str, k: int, embed: Embed) -> list[Match]:
-    if k < 1 or not question.strip():
-        raise ValueError("Provide a nonempty question and a positive top-k.")
-    vectors = embed([question])
-    _validate_vectors(vectors, 1)
+def _stored_vectors(collection: Collection, ids: list[str]) -> dict[str, list[float]]:
+    """Vectors already computed in the active collection, by passage ID."""
+    if not ids:
+        return {}
+    stored = collection.get(ids=ids, include=["embeddings"])
+    return {id_: [float(x) for x in vector] for id_, vector in zip(stored["ids"], stored["embeddings"], strict=True)}
+
+
+def _purge(client: ClientAPI, keep: set[str]) -> None:
+    """Deletes old collections. Keeps the new one and the previous one, which running readers
+    (web server) may still use until the end of their request."""
+    for collection in client.list_collections():
+        name = collection if isinstance(collection, str) else collection.name
+        if name.startswith(COLLECTION_PREFIX) and name not in keep:
+            try:
+                client.delete_collection(name)
+            except ChromaError:
+                pass
+
+
+def query(collection: Collection, vector: list[float], k: int, where: dict | None = None) -> list[Match]:
+    """Finds the k passages closest to a vector, with an optional Chroma filter."""
     result = collection.query(
-        query_embeddings=vectors, n_results=k, include=["documents", "metadatas", "distances"]
+        query_embeddings=[vector], n_results=k, where=where,
+        include=["documents", "metadatas", "distances"],
     )
     return [
-        Match(Chunk(id_, metadata["source"], metadata.get("page"), document), 1.0 - distance)
+        Match(_chunk(id_, metadata, document), 1.0 - distance)
         for id_, metadata, document, distance in zip(
             result["ids"][0], result["metadatas"][0], result["documents"][0], result["distances"][0],
             strict=True,
         )
     ]
+
+
+def embed_question(question: str, embed: Embed) -> list[float]:
+    return embed_questions([question], embed)[0]
+
+
+def embed_questions(questions: list[str], embed: Embed) -> list[list[float]]:
+    """A single embedding call for all questions."""
+    vectors = embed(questions)
+    _validate_vectors(vectors, len(questions))
+    return vectors
+
+
+def retrieve(
+    collection: Collection, question: str, k: int, embed: Embed, where: dict | None = None
+) -> list[Match]:
+    if k < 1 or not question.strip():
+        raise ValueError("Provide a nonempty question and a positive top-k.")
+    return query(collection, embed_question(question, embed), k, where)

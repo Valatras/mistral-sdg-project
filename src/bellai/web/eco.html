@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BellAI · Empreinte des appels LLM</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f1; --surface: #ffffff; --surface-2: #f0eee8; --text: #1d1c1a; --muted: #6b6860;
+    --border: #e2dfd6; --grid: #ebe9e2; --accent: #1f5f8b; --accent-text: #ffffff;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --other: #9a978f;
+    --warn: #8a5a00; --warn-soft: #fbf0d9;
+    --radius: 10px; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #161614; --surface: #1f1e1c; --surface-2: #282724; --text: #ecebe6; --muted: #a09d94;
+      --border: #34332f; --grid: #2c2b28; --accent: #6aaedc; --accent-text: #0d1a24;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --other: #75726b;
+      --warn: #e8b85a; --warn-soft: #3a2f18;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--border); background: var(--surface);
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  header a { margin-left: auto; color: var(--accent); font-size: 14px; text-decoration: none; }
+  main { padding: 20px 24px 40px; max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 700px) { main { padding: 14px; } header { padding: 14px 16px; } }
+
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted);
+    padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+  select { font: inherit; font-size: 13px; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  .filters .status { margin-left: auto; font-size: 12px; color: var(--muted); }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tile, .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-width: 0; }
+  .tile .label { font-size: 13px; color: var(--muted); }
+  .tile .value { font-size: 28px; font-weight: 600; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .value small { font-size: 15px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .tile .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .card .desc { margin: 2px 0 12px; font-size: 13px; color: var(--muted); }
+  .chart { position: relative; transition: opacity .2s; }
+  .chart.loading, .tiles.loading, table.loading { opacity: .55; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  svg text.val { fill: var(--text); font-size: 12px; }
+  svg text.cat { fill: var(--text); font-size: 13px; }
+  svg .gridline { stroke: var(--grid); stroke-width: 1; }
+  svg .baseline { stroke: var(--border); stroke-width: 1; }
+  svg .mark { cursor: default; transition: opacity .12s; }
+  svg .mark:hover, svg .mark:focus { opacity: .8; outline: none; }
+  svg .hit { fill: transparent; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin-bottom: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 140px; display: none; }
+  #tip .t { color: var(--muted); margin-bottom: 4px; }
+  #tip .r { display: flex; align-items: center; gap: 8px; }
+  #tip .r b { font-size: 13px; font-variant-numeric: tabular-nums; }
+  #tip .r em { font-style: normal; color: var(--muted); }
+  #tip .k { width: 10px; height: 2px; border-radius: 1px; display: inline-block; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.n, th.n { text-align: right; }
+  td .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .tablewrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+  .empty { color: var(--muted); font-size: 14px; padding: 30px 0; text-align: center; }
+  .note { font-size: 12px; color: var(--muted); }
+  .warn { background: var(--warn-soft); color: var(--warn); padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Empreinte des appels LLM</h1>
+  <p>Énergie, émissions et eau estimées par EcoLogits pour chaque appel de BellAI</p>
+  <a href="/" id="home">← Retour à BellAI</a>
+</header>
+
+<main>
+  <div class="filters" role="group" aria-label="Filtres">
+    <div class="seg" id="period" role="group" aria-label="Période">
+      <button data-days="1">24 h</button>
+      <button data-days="7">7 jours</button>
+      <button data-days="30" aria-pressed="true">30 jours</button>
+      <button data-days="0">Tout</button>
+    </div>
+    <select id="provider" aria-label="Fournisseur"><option value="">Tous les fournisseurs</option></select>
+    <select id="source" aria-label="Source"><option value="">Toutes les sources</option></select>
+    <span class="status" id="status"></span>
+  </div>
+
+  <section class="tiles" id="tiles" aria-label="Totaux"></section>
+
+  <div id="warnings"></div>
+
+  <section class="card">
+    <h2>Émissions par jour et par modèle</h2>
+    <p class="desc">gCO2e, appels groupés par jour</p>
+    <div class="legend" id="legend-day"></div>
+    <div class="chart" id="chart-day"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Émissions moyennes par appel</h2>
+      <p class="desc">gCO2e par appel de chat, par modèle</p>
+      <div class="chart" id="chart-per-call"></div>
+    </section>
+    <section class="card">
+      <h2>Émissions par source</h2>
+      <p class="desc">gCO2e cumulés sur la période, par étape du pipeline</p>
+      <div class="legend" id="legend-source"></div>
+      <div class="chart" id="chart-source"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Appels</h2>
+    <p class="desc">Les 200 plus récents de la période</p>
+    <div class="tablewrap"><table id="calls"></table></div>
+  </section>
+
+  <p class="note">Estimations EcoLogits : des ordres de grandeur, pas des mesures. Mix électrique supposé : France pour
+    Mistral, États-Unis pour Anthropic. Les embeddings sont comptés sans estimation d'impact.
+    Équivalences : une recharge de smartphone ≈ 15 Wh ; une voiture thermique ≈ 200 gCO2e/km.</p>
+</main>
+
+<div id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+const NF = (d) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
+const fmt = (v) => {
+  if (v === 0) return "0";
+  const a = Math.abs(v);
+  const d = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : a >= 0.01 ? 3 : 4;
+  return NF(d).format(v);
+};
+const fmtInt = (v) => new Intl.NumberFormat("fr-FR").format(Math.round(v));
+const SVGNS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+};
+const h = (tag, attrs = {}, text) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+// --- State ----------------------------------------------------------------------------------
+let ALL = [];
+const state = { days: 30, provider: "", source: "" };
+const SLOTS = ["var(--s1)", "var(--s2)", "var(--s3)"];
+let colorOf = () => "var(--other)";
+
+// Colour follows the model, never its rank in the filter: assigned once over the whole log.
+function assignColors(rows) {
+  const g = {};
+  for (const r of rows) g[r.model] = (g[r.model] || 0) + (r.gwp_kgco2eq || 0);
+  const chat = [...new Set(rows.filter(r => r.kind === "chat").map(r => r.model))]
+    .sort((a, b) => (g[b] - g[a]) || a.localeCompare(b));
+  const map = new Map(chat.slice(0, 3).map((m, i) => [m, SLOTS[i]]));
+  colorOf = (m) => map.get(m) || "var(--other)";
+  return (m) => (map.has(m) ? m : "Autres");
+}
+let groupOf = (m) => m;
+
+function filtered() {
+  const min = state.days ? new Date(Date.now() - state.days * 86400e3).toISOString() : "";
+  return ALL.filter(r => (!min || r.ts >= min)
+    && (!state.provider || r.provider === state.provider)
+    && (!state.source || r.source === state.source));
+}
+
+// --- Tooltip --------------------------------------------------------------------------------
+const tip = document.getElementById("tip");
+function showTip(evt, title, rows) {
+  tip.replaceChildren(h("div", { class: "t" }, title));
+  for (const [color, value, label] of rows) {
+    const r = h("div", { class: "r" });
+    if (color) { const k = h("span", { class: "k" }); k.style.background = color; r.append(k); }
+    r.append(h("b", {}, value), h("em", {}, label));
+    tip.append(r);
+  }
+  tip.style.display = "block";
+  const box = evt.target.getBoundingClientRect ? evt.target.getBoundingClientRect() : null;
+  const x = evt.clientX ?? (box ? box.left + box.width / 2 : 0);
+  const y = evt.clientY ?? (box ? box.top : 0);
+  const w = tip.offsetWidth, ht = tip.offsetHeight;
+  tip.style.left = Math.min(window.innerWidth - w - 8, x + 14) + "px";
+  tip.style.top = Math.max(8, y - ht - 10) + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+function hover(node, fn) {
+  node.setAttribute("tabindex", "0");
+  node.addEventListener("pointermove", (e) => fn(e));
+  node.addEventListener("focus", (e) => fn(e));
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("blur", hideTip);
+}
+
+// --- Shapes -----------------------------------------------------------------------------------
+// Bar with a 4 px rounded end and a square base. Vertical: base at the bottom; horizontal: base on the left.
+function roundedBar(x, y, w, hgt, horizontal, roundEnd = true) {
+  const r = roundEnd ? Math.min(4, horizontal ? hgt / 2 : w / 2, horizontal ? w : hgt) : 0;
+  if (horizontal) return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + hgt - r}Q${x + w},${y + hgt} ${x + w - r},${y + hgt}H${x}Z`;
+  return `M${x},${y + hgt}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + hgt}Z`;
+}
+function niceMax(v, n = 4) {
+  if (v <= 0) return { max: 1, step: 0.25 };
+  const raw = v / n, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+  const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+  return { max: Math.ceil(v / step) * step, step };
+}
+
+function legend(target, keys) {
+  const box = document.getElementById(target);
+  box.replaceChildren();
+  if (keys.length < 2) return;
+  for (const k of keys) {
+    const s = h("span"); const i = h("i"); i.style.background = k === "Autres" ? "var(--other)" : colorOf(k);
+    s.append(i, document.createTextNode(k)); box.append(s);
+  }
+}
+
+// --- Chart 1: columns stacked per day ----------------------------------------------------------
+function chartDay(rows, models) {
+  const box = document.getElementById("chart-day");
+  box.replaceChildren();
+  const byDay = new Map();
+  for (const r of rows) {
+    const d = r.ts.slice(0, 10);
+    if (!byDay.has(d)) byDay.set(d, {});
+    const g = groupOf(r.model);
+    byDay.get(d)[g] = (byDay.get(d)[g] || 0) + (r.gwp_kgco2eq || 0) * 1000;
+  }
+  // Consecutive days, including those without calls.
+  const keys = [...byDay.keys()].sort();
+  if (!keys.length) { box.append(h("div", { class: "empty" }, "Aucun appel sur la période.")); return; }
+  const days = [];
+  const end = new Date(keys[keys.length - 1] + "T00:00:00Z");
+  let start = new Date(keys[0] + "T00:00:00Z");
+  if (state.days && state.days > 1) start = new Date(Math.max(start, end - (state.days - 1) * 86400e3));
+  for (let d = new Date(start); d <= end; d = new Date(+d + 86400e3)) days.push(d.toISOString().slice(0, 10));
+
+  const W = box.clientWidth || 800, H = 240, m = { t: 16, r: 8, b: 26, l: 48 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const totals = days.map(d => Object.values(byDay.get(d) || {}).reduce((a, b) => a + b, 0));
+  const { max, step } = niceMax(Math.max(...totals));
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img",
+    "aria-label": "Émissions quotidiennes en gCO2e, empilées par modèle" }, box);
+  const y = (v) => m.t + ih - (v / max) * ih;
+  for (let v = 0; v <= max + 1e-12; v += step) {
+    el("line", { class: v === 0 ? "baseline" : "gridline", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }, svg);
+    el("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = fmt(v);
+  }
+  const band = iw / days.length, bw = Math.max(2, Math.min(24, band * 0.7));
+  const labelEvery = Math.ceil(days.length / Math.max(1, Math.floor(iw / 64)));
+  days.forEach((d, i) => {
+    const cx = m.l + band * i + band / 2;
+    const vals = byDay.get(d) || {};
+    let acc = 0;
+    const present = models.filter(k => vals[k] > 0);
+    present.forEach((k, j) => {
+      const v = vals[k], y0 = y(acc), y1 = y(acc + v);
+      const gap = j > 0 ? 2 : 0;  // 2 px gap between stacked segments
+      const hh = Math.max(0, y0 - y1 - gap);
+      if (hh > 0) {
+        const p = el("path", { class: "mark", d: roundedBar(cx - bw / 2, y1, bw, hh, false, j === present.length - 1) }, svg);
+        p.style.fill = k === "Autres" ? "var(--other)" : colorOf(k);
+      }
+      acc += v;
+    });
+    const hit = el("rect", { class: "hit", x: m.l + band * i, y: m.t, width: band, height: ih,
+      "aria-label": `${d} : ${fmt(totals[i])} gCO2e` }, svg);
+    hover(hit, (e) => showTip(e, new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }),
+      [[null, fmt(totals[i]) + " gCO2e", "total"],
+       ...present.slice().reverse().map(k => [k === "Autres" ? "var(--other)" : colorOf(k), fmt(vals[k]) + " g", k])]));
+    if (i % labelEvery === 0 || i === days.length - 1 && days.length <= 14) {
+      el("text", { x: cx, y: H - 8, "text-anchor": "middle" }, svg).textContent =
+        new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    }
+  });
+}
+
+// --- Chart 2: horizontal bars, mean gCO2e per call -----------------------------------------
+function chartPerCall(rows) {
+  const box = document.getElementById("chart-per-call");
+  box.replaceChildren();
+  const agg = new Map();
+  for (const r of rows) {
+    if (r.kind !== "chat" || r.gwp_kgco2eq == null) continue;
+    const a = agg.get(r.model) || { g: 0, n: 0, out: 0 };
+    a.g += r.gwp_kgco2eq * 1000; a.n += 1; a.out += r.output_tokens || 0;
+    agg.set(r.model, a);
+  }
+  const items = [...agg.entries()].map(([k, a]) => ({ k, v: a.g / a.n, n: a.n, out: a.out / a.n }))
+    .sort((a, b) => b.v - a.v);
+  if (!items.length) { box.append(h("div", { class: "empty" }, "Aucun appel de chat estimé.")); return; }
+  hbars(box, items.map(it => ({ label: it.k, value: it.v, color: colorOf(it.k),
+    tip: [[colorOf(it.k), fmt(it.v) + " gCO2e", "par appel"], [null, fmtInt(it.n), "appels"], [null, fmtInt(it.out), "tokens générés en moyenne"]] })),
+    " g");
+  if (items.length > 1 && items[items.length - 1].v > 0) {
+    const ratio = items[0].v / items[items.length - 1].v;
+    if (ratio >= 1.5) box.append(h("p", { class: "note" },
+      `Un appel ${items[0].k} émet environ ${NF(ratio >= 10 ? 0 : 1).format(ratio)} fois plus qu'un appel ${items[items.length - 1].k}.`));
+  }
+}
+
+function hbars(box, items, unit, stacked) {
+  const W = box.clientWidth || 500, rowH = 36, labelW = Math.min(190, W * 0.38), m = { t: 4, r: 64, b: 4 };
+  const H = m.t + m.b + items.length * rowH;
+  const max = Math.max(...items.map(it => stacked ? it.parts.reduce((a, p) => a + p.v, 0) : it.value)) || 1;
+  const iw = W - labelW - m.r;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": box.previousElementSibling?.textContent || "" }, box);
+  el("line", { class: "baseline", x1: labelW, x2: labelW, y1: 0, y2: H }, svg);
+  items.forEach((it, i) => {
+    const cy = m.t + i * rowH + rowH / 2, bh = 16;
+    el("text", { class: "cat", x: labelW - 10, y: cy + 4, "text-anchor": "end" }, svg).textContent = it.label;
+    let x = labelW, total = 0;
+    const parts = stacked ? it.parts : [{ v: it.value, color: it.color }];
+    parts.forEach((p, j) => {
+      const gap = j > 0 ? 2 : 0;
+      const w = Math.max(0, (p.v / max) * iw - gap);
+      if (w > 0.5) {
+        const path = el("path", { class: "mark", d: roundedBar(x + gap, cy - bh / 2, w, bh, true, j === parts.length - 1) }, svg);
+        path.style.fill = p.color;
+      }
+      x += gap + w; total += p.v;
+    });
+    el("text", { class: "val", x: x + 8, y: cy + 4 }, svg).textContent = it.text || fmt(total) + unit;
+    const hit = el("rect", { class: "hit", x: 0, y: cy - rowH / 2, width: W, height: rowH, "aria-label": `${it.label} : ${fmt(total)}${unit}` }, svg);
+    hover(hit, (e) => showTip(e, it.label, it.tip));
+  });
+}
+
+// --- Chart 3: per source, stacked by model --------------------------------------------------
+function chartSource(rows, models) {
+  const box = document.getElementById("chart-source");
+  box.replaceChildren();
+  const agg = new Map();
+  for (const r of rows) {
+    const a = agg.get(r.source) || { parts: {}, n: 0, est: 0 };
+    a.n += 1;
+    if (r.gwp_kgco2eq == null) { agg.set(r.source, a); continue; }
+    const g = groupOf(r.model);
+    a.parts[g] = (a.parts[g] || 0) + r.gwp_kgco2eq * 1000; a.est += 1;
+    agg.set(r.source, a);
+  }
+  const items = [...agg.entries()].map(([k, a]) => {
+    const total = Object.values(a.parts).reduce((x, y) => x + y, 0);
+    const parts = models.filter(mo => a.parts[mo] !== undefined).map(mo => ({ k: mo, v: a.parts[mo],
+      color: mo === "Autres" ? "var(--other)" : colorOf(mo) }));
+    return { label: k, total, parts, n: a.n, text: a.est ? null : "non estimé",
+      tip: a.est ? [[null, fmt(total) + " gCO2e", `${fmtInt(a.n)} appels`], ...parts.map(p => [p.color, fmt(p.v) + " g", p.k])]
+                 : [[null, fmtInt(a.n), "appels sans estimation (embeddings)"]] };
+  }).sort((a, b) => b.total - a.total);
+  if (!items.length) { box.append(h("div", { class: "empty" }, "Aucun appel sur la période.")); return; }
+  hbars(box, items, " g", true);
+}
+
+// --- Totals -----------------------------------------------------------------------------------
+function tiles(rows) {
+  const t = rows.reduce((a, r) => {
+    a.g += (r.gwp_kgco2eq || 0) * 1000; a.wh += (r.energie_kwh || 0) * 1000; a.ml += (r.eau_l || 0) * 1000;
+    a.n += 1; a.tin += r.input_tokens || 0; a.tout += r.output_tokens || 0; return a;
+  }, { g: 0, wh: 0, ml: 0, n: 0, tin: 0, tout: 0 });
+  const box = document.getElementById("tiles");
+  box.replaceChildren();
+  const tile = (label, value, unit, sub) => {
+    const d = h("div", { class: "tile" });
+    const v = h("div", { class: "value" }, value); v.append(h("small", {}, unit));
+    d.append(h("div", { class: "label" }, label), v, h("div", { class: "sub" }, sub));
+    box.append(d);
+  };
+  const km = t.g / 200;
+  tile("Émissions", fmt(t.g), "gCO2e", km >= 1 ? `≈ ${fmt(km)} km en voiture thermique` : `≈ ${fmtInt(km * 1000)} m en voiture thermique`);
+  tile("Énergie", fmt(t.wh), "Wh", `≈ ${fmt(t.wh / 15)} recharge(s) de smartphone`);
+  tile("Eau", fmt(t.ml), "mL", t.ml >= 250 ? `≈ ${fmt(t.ml / 250)} verre(s) d'eau` : "consommée pour le refroidissement et l'électricité");
+  tile("Appels", fmtInt(t.n), "", `${fmtInt(t.tin)} tokens en entrée · ${fmtInt(t.tout)} en sortie`);
+}
+
+function warnings(rows) {
+  const box = document.getElementById("warnings");
+  box.replaceChildren();
+  const unk = rows.filter(r => r.kind === "chat" && r.energie_kwh == null).length;
+  const arch = [...new Set(rows.filter(r => (r.avertissements || []).length).map(r => r.model))];
+  const msgs = [];
+  if (unk) msgs.push(`${unk} appel(s) de chat sans estimation (modèle inconnu d'EcoLogits).`);
+  if (arch.length) msgs.push(`Estimation moins précise pour ${arch.join(", ")} : architecture du modèle non publiée.`);
+  if (msgs.length) box.append(h("div", { class: "warn" }, msgs.join(" ")));
+}
+
+function table(rows) {
+  const t = document.getElementById("calls");
+  t.replaceChildren();
+  const head = h("tr");
+  for (const [c, n] of [["Date", 0], ["Source", 0], ["Modèle", 0], ["Tokens in", 1], ["Tokens out", 1], ["Latence", 1], ["Wh", 1], ["gCO2e", 1], ["Eau mL", 1]])
+    head.append(h("th", n ? { class: "n" } : {}, c));
+  const thead = h("thead"); thead.append(head); t.append(thead);
+  const body = h("tbody"); t.append(body);
+  const recent = rows.slice().sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 200);
+  if (!recent.length) { const tr = h("tr"); const td = h("td", { colspan: 9, class: "empty" }, "Aucun appel."); tr.append(td); body.append(tr); return; }
+  for (const r of recent) {
+    const tr = h("tr");
+    const model = h("td"); const dot = h("span", { class: "dot" });
+    dot.style.background = r.kind === "chat" ? colorOf(r.model) : "var(--other)";
+    model.append(dot, document.createTextNode(r.model));
+    const num = (v, f = fmt) => h("td", { class: "n" }, v == null ? "—" : f(v));
+    tr.append(h("td", {}, new Date(r.ts).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })),
+      h("td", {}, r.source + (r.kind === "embedding" ? " (embedding)" : "")), model,
+      num(r.input_tokens, fmtInt), num(r.output_tokens, fmtInt), num(r.latency_s, v => fmt(v) + " s"),
+      num(r.energie_kwh == null ? null : r.energie_kwh * 1000), num(r.gwp_kgco2eq == null ? null : r.gwp_kgco2eq * 1000),
+      num(r.eau_l == null ? null : r.eau_l * 1000));
+    body.append(tr);
+  }
+}
+
+// --- Render & data ----------------------------------------------------------------------------
+function render() {
+  const rows = filtered();
+  const totals = {};
+  for (const r of rows) { if (r.gwp_kgco2eq == null) continue; const g = groupOf(r.model); totals[g] = (totals[g] || 0) + r.gwp_kgco2eq; }
+  // Stable stacking order: named models first (colour order), then Autres.
+  const named = [...new Set(ALL.filter(r => r.kind === "chat").map(r => groupOf(r.model)))]
+    .filter(k => k !== "Autres").sort((a, b) => SLOTS.indexOf(colorOf(a)) - SLOTS.indexOf(colorOf(b)));
+  const models = [...named.filter(k => totals[k] !== undefined), ...(totals["Autres"] !== undefined ? ["Autres"] : [])];
+  tiles(rows); warnings(rows);
+  legend("legend-day", models.filter(k => totals[k] > 0));
+  legend("legend-source", models.filter(k => totals[k] > 0));
+  chartDay(rows, models);
+  chartPerCall(rows);
+  chartSource(rows, models);
+  table(rows);
+}
+
+function fillSelect(id, values) {
+  const s = document.getElementById(id), cur = s.value;
+  while (s.options.length > 1) s.remove(1);
+  for (const v of [...new Set(values)].sort()) s.add(new Option(v, v));
+  s.value = cur;
+}
+
+function setLoading(on) {
+  for (const id of ["tiles", "chart-day", "chart-per-call", "chart-source", "calls"])
+    document.getElementById(id).classList.toggle("loading", on);
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  if (window.ECO_DATA) {
+    ALL = window.ECO_DATA.rows;
+    status.textContent = `Instantané du ${new Date(window.ECO_DATA.generated).toLocaleString("fr-FR")}`;
+  } else {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/eco");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      ALL = data.rows;
+      status.textContent = `${data.path} · mis à jour à ${new Date().toLocaleTimeString("fr-FR")}`;
+    } catch (e) {
+      status.textContent = "Erreur de chargement : " + e.message;
+    } finally { setLoading(false); }
+  }
+  groupOf = assignColors(ALL);
+  fillSelect("provider", ALL.map(r => r.provider));
+  fillSelect("source", ALL.map(r => r.source));
+  render();
+}
+
+document.getElementById("period").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  for (const x of document.querySelectorAll("#period button")) x.setAttribute("aria-pressed", x === b);
+  state.days = +b.dataset.days; render();
+});
+document.getElementById("provider").addEventListener("change", (e) => { state.provider = e.target.value; render(); });
+document.getElementById("source").addEventListener("change", (e) => { state.source = e.target.value; render(); });
+let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 120); });
+if (window.ECO_DATA) document.getElementById("home").remove();
+load();
+if (!window.ECO_DATA) setInterval(load, 30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "documents": {
+    "130374_Loi_relative_aux_contrats_de_travail_01-08-2026-.pdf": {
+      "source_id": "law_1978", "titre": "Loi du 3 juillet 1978 relative aux contrats de travail",
+      "niveau": "federal", "themes": ["licenciement", "embauche"], "langue": "fr", "version_date": "2026-08-01"
+    },
+    "1991012215_F.pdf": {
+      "source_id": "law_1991_delegues", "titre": "Loi du 19 mars 1991 portant un régime de licenciement particulier pour les délégués du personnel",
+      "niveau": "federal", "themes": ["licenciement"], "langue": "fr", "version_date": "2002-08-09"
+    },
+    "2013012289_F.pdf": {
+      "source_id": "law_2013_statut_unique", "titre": "Loi du 26 décembre 2013 concernant l'introduction d'un statut unique entre ouvriers et employés",
+      "niveau": "federal", "themes": ["licenciement"], "langue": "fr", "version_date": "2023-11-23"
+    },
+    "300-2014-001436.pdf": {
+      "source_id": "cct_109", "titre": "CCT n° 109 du 12 février 2014 concernant la motivation du licenciement",
+      "niveau": "federal", "themes": ["licenciement"], "langue": "fr", "version_date": "2014-02-12"
+    },
+    "CCT n° 82 (Version coordonnée).pdf": {
+      "source_id": "cct_82", "titre": "CCT n° 82 du 10 juillet 2002 relative au reclassement professionnel (version coordonnée)",
+      "niveau": "federal", "themes": ["licenciement"], "langue": "fr", "version_date": "2007-07-17"
+    },
+    "Newsletter Licenciement - Septembre 2022.PDF": {
+      "source_id": "newsletter_2022_licenciement", "titre": "Newsletter : Licenciement 2.0 (septembre 2022)",
+      "niveau": "federal", "themes": ["licenciement"], "langue": "fr", "version_date": "2022-09-01",
+      "note": "Doctrine, pas un texte légal. Date du jour non précisée : 1er du mois."
+    },
+    "jtt2024_19p348.pdf": {
+      "source_id": "jtt_2024_p348", "titre": "Journal des tribunaux du travail 2024, p. 348 (jurisprudence)",
+      "niveau": "ue", "themes": ["licenciement", "discrimination"], "langue": "fr", "version_date": "2024-09-11",
+      "note": "À vérifier : commentaire d'un arrêt de la Cour de justice de l'UE ; niveau et thèmes incertains."
+    },
+    "cct-038.pdf": {
+      "source_id": "cct_38", "titre": "CCT n° 38 du 6 décembre 1983 concernant le recrutement et la sélection de travailleurs",
+      "niveau": "federal", "themes": ["embauche", "discrimination"], "langue": "fr", "version_date": "2008-10-10"
+    },
+    "cnt-favoriser-diversite-et-egalite-dans-le-recrutement.pdf": {
+      "source_id": "cnt_guide_diversite", "titre": "CNT, Favoriser la diversité et l'égalité dans le recrutement (guide pratique)",
+      "niveau": "federal", "themes": ["embauche", "discrimination"], "langue": "fr", "version_date": null,
+      "note": "Date de publication introuvable dans le PDF."
+    },
+    "LB-ExamensMedicauxRelationsTravail-23012003-Maj15022023.pdf": {
+      "source_id": "law_2003_examens_medicaux", "titre": "Loi du 28 janvier 2003 relative aux examens médicaux dans le cadre des relations de travail",
+      "niveau": "federal", "themes": ["embauche"], "langue": "fr", "version_date": "2023-02-15"
+    },
+    "2007002099_F.pdf": {
+      "source_id": "law_2007_antidiscrimination", "titre": "Loi du 10 mai 2007 tendant à lutter contre certaines formes de discrimination",
+      "niveau": "federal", "themes": ["discrimination", "embauche"], "langue": "fr", "version_date": "2026-03-13"
+    },
+    "LB-DiscriminationEntreFemmesHommes-10052007-Maj20072023.pdf": {
+      "source_id": "law_2007_genre", "titre": "Loi du 10 mai 2007 tendant à lutter contre la discrimination entre les femmes et les hommes",
+      "niveau": "federal", "themes": ["discrimination", "embauche"], "langue": "fr", "version_date": "2023-07-20"
+    },
+    "30 JUILLET 1981 - Loi tendant à réprimer certains actes inspirés par le racisme ou la xénophobie.pdf": {
+      "source_id": "law_1981_racisme", "titre": "Loi du 30 juillet 1981 tendant à réprimer certains actes inspirés par le racisme ou la xénophobie",
+      "niveau": "federal", "themes": ["discrimination"], "langue": "fr", "version_date": "2023-07-20"
+    },
+    "CELEX%3A32000L0043%3AFR%3ATXT.pdf": {
+      "source_id": "dir_2000_43", "titre": "Directive 2000/43/CE (égalité de traitement sans distinction de race ou d'origine ethnique)",
+      "niveau": "ue", "themes": ["discrimination", "embauche"], "langue": "fr", "version_date": "2000-06-29"
+    },
+    "CELEX%3A32000L0078%3AFR%3ATXT.pdf": {
+      "source_id": "dir_2000_78", "titre": "Directive 2000/78/CE (cadre général pour l'égalité de traitement en matière d'emploi et de travail)",
+      "niveau": "ue", "themes": ["discrimination", "embauche", "licenciement"], "langue": "fr", "version_date": "2000-11-27"
+    },
+    "CELEX%3A32006L0054%3AFR%3ATXT.pdf": {
+      "source_id": "dir_2006_54", "titre": "Directive 2006/54/CE (égalité entre hommes et femmes en matière d'emploi et de travail)",
+      "niveau": "ue", "themes": ["discrimination", "embauche", "licenciement"], "langue": "fr", "version_date": "2006-07-05"
+    },
+    "CELEX%3A32016R0679%3AFR%3ATXT.pdf": {
+      "source_id": "reg_2016_679_rgpd", "titre": "Règlement (UE) 2016/679 (RGPD)",
+      "niveau": "ue", "themes": ["embauche"], "langue": "fr", "version_date": "2016-04-27",
+      "note": "À vérifier : le RGPD dépasse le droit du travail ; rattaché à l'embauche (données des candidats)."
+    },
+    "20157_Décret_relatif_à_la_lutte_contre_certaines_formes_de_discrimination_17-08-2024-.pdf": {
+      "source_id": "decret_w_2008_discrimination", "titre": "Décret wallon du 6 novembre 2008 relatif à la lutte contre certaines formes de discrimination",
+      "niveau": "wallonie", "themes": ["discrimination", "embauche"], "langue": "fr", "version_date": "2024-08-17"
+    },
+    "cepag_discriminations_deileiguei.pdf": {
+      "source_id": "cepag_2012_guide_embauche", "titre": "CEPAG, Embauche : stop aux discriminations ! (guide pour délégués syndicaux)",
+      "niveau": "wallonie", "themes": ["embauche", "discrimination"], "langue": "fr", "version_date": "2012-02-01",
+      "note": "À vérifier : guide publié avec le soutien de la Wallonie, il traite aussi du droit fédéral."
+    },
+    "OBX-LutteContreLaDiscriminationEmploi-04092008-Maj29062023.pdf": {
+      "source_id": "ord_bxl_2008_discrimination", "titre": "Ordonnance bruxelloise du 4 septembre 2008 relative à la lutte contre la discrimination en matière d'emploi",
+      "niveau": "bruxelles", "themes": ["discrimination", "embauche"], "langue": "fr", "version_date": "2023-06-29"
+    },
+    "0901691a80ca8735.pdf": {
+      "source_id": "apd_2022_avis_133", "titre": "Autorité de protection des données, avis n° 133/2022 sur un avant-projet d'ordonnance bruxelloise (discriminations en matière d'emploi)",
+      "niveau": "bruxelles", "themes": ["discrimination", "embauche"], "langue": "fr", "version_date": "2022-07-01"
+    },
+    "Decreet houdende een kader voor het Vlaamse gelijkekansen- en gelijkebehandelingsbeleid.pdf": {
+      "source_id": "decreet_vl_2008_gelijke_kansen", "titre": "Decreet van 10 juli 2008 houdende een kader voor het Vlaamse gelijkekansen- en gelijkebehandelingsbeleid",
+      "niveau": "flandre", "themes": ["discrimination", "embauche"], "langue": "nl", "version_date": "2008-07-10",
+      "note": "Date du décret ; date de consolidation absente du PDF."
+    },
+    "Decreet houdende evenredige participatie op de arbeidsmarkt.pdf": {
+      "source_id": "decreet_vl_2002_evenredige_participatie", "titre": "Decreet van 8 mei 2002 houdende evenredige participatie op de arbeidsmarkt",
+      "niveau": "flandre", "themes": ["discrimination", "embauche"], "langue": "nl", "version_date": "2002-05-08",
+      "note": "Date du décret ; date de consolidation absente du PDF."
+    },
+    "4788_Arrêté_royal_portant_réglementation_du_chômage_01-01-2026-.pdf": {
+      "source_id": "ar_1991_chomage", "titre": "Arrêté royal du 25 novembre 1991 portant réglementation du chômage",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-01-01",
+      "note": "À vérifier : version Wallex, qui intègre aussi des modifications wallonnes (matières transférées)."
+    },
+    "2556_Arrêté_ministériel_portant_les_modalités_d'application_de_la_réglementation_du_chômage_01-06-1992-.pdf": {
+      "source_id": "am_1991_chomage", "titre": "Arrêté ministériel du 26 novembre 1991 portant les modalités d'application de la réglementation du chômage",
+      "niveau": "wallonie", "themes": ["chomage"], "langue": "fr", "version_date": "1992-06-01",
+      "note": "À vérifier : texte fédéral à l'origine, version Wallex pour la matière transférée à la Région wallonne."
+    },
+    "2025005578_F.pdf": {
+      "source_id": "law_2025_programme", "titre": "Loi-programme du 18 juillet 2025",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-08-04",
+      "note": "La loi-programme couvre d'autres matières ; rattachée au chômage (titre 5, réforme des allocations)."
+    },
+    "2026-011f.pdf": {
+      "source_id": "cc_2026_011", "titre": "Cour constitutionnelle, arrêt n° 11/2026 du 15 janvier 2026 (loi-programme du 18 juillet 2025)",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-01-15"
+    },
+    "2026-059f.pdf": {
+      "source_id": "cc_2026_059", "titre": "Cour constitutionnelle, arrêt n° 59/2026 du 13 mai 2026 (loi-programme du 18 juillet 2025)",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-05-13"
+    },
+    "J'ai bénéficié d'allocations de chômage avant le 1er mars 2026. Mes allocations vont-elles être limi.pdf": {
+      "source_id": "onem_t33", "titre": "ONEM, feuille info T33 : allocations perçues avant le 1er mars 2026, limitation dans le temps",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-09-24"
+    },
+    "T199 | Office national de l'emploi.pdf": {
+      "source_id": "onem_t199", "titre": "ONEM, feuille info T199 : allocations d'insertion après les études",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-05-04"
+    },
+    "T200 | Office national de l'emploi.pdf": {
+      "source_id": "onem_t200", "titre": "ONEM, feuille info T200 : droit aux allocations après une occupation (à partir du 01.03.2026)",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-04-23"
+    },
+    "T201 | Office national de l'emploi.pdf": {
+      "source_id": "onem_t201", "titre": "ONEM, feuille info T201 : montant de l'allocation après une occupation (à partir du 01.03.2026)",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-09-01"
+    },
+    "T202 | Office national de l'emploi.pdf": {
+      "source_id": "onem_t202", "titre": "ONEM, feuille info T202 : allocations demandées après le 28.02.2026, limitation dans le temps",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-06-18"
+    },
+    "Réforme de l'assurance chômage.pdf": {
+      "source_id": "onem_reforme_chomage", "titre": "ONEM, Réforme de l'assurance chômage",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-10-29"
+    },
+    "reforme_des_allocations_de_chomage-leew_2026.pdf": {
+      "source_id": "lee_2026_reforme_chomage", "titre": "Lire et Écrire en Wallonie, Réforme des allocations de chômage : premiers bilans",
+      "niveau": "federal", "themes": ["chomage"], "langue": "fr", "version_date": "2026-01-01",
+      "note": "À vérifier : analyse associative wallonne d'une réforme fédérale ; date du jour non précisée."
+    },
+    "58484_Décret_relatif_à_l'accompagnement_orienté_coaching_et_solutions_des_chercheurs_d'emploi_01-01-2026-.pdf": {
+      "source_id": "decret_w_2021_coaching", "titre": "Décret wallon du 12 novembre 2021 relatif à l'accompagnement orienté coaching et solutions des chercheurs d'emploi",
+      "niveau": "wallonie", "themes": ["chomage"], "langue": "fr", "version_date": "2026-01-01"
+    },
+    "79328_Arrêté_du_Gouvernement_wallon_du_21_décembre_2022_portant_exécution_des_articles_4-4,_§_2,_et_35_du_décret_du_6_mai_1999_relatif_à_l'Office_wallon_de_la_Formation_professionnelle_et_de_l'Emploi_19-02-2023-30-09-2025.pdf": {
+      "source_id": "agw_2022_forem", "titre": "Arrêté du Gouvernement wallon du 21 décembre 2022 (Forem, disponibilité active)",
+      "niveau": "wallonie", "themes": ["chomage"], "langue": "fr", "version_date": "2023-02-19",
+      "note": "Version en vigueur du 19-02-2023 au 30-09-2025 selon le nom du fichier : peut-être plus en vigueur."
+    }
+  }
+}
