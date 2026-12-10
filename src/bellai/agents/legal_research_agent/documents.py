@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
+from .metadata import METADATA_FILE, DocumentMetadata, load_metadata, table_key
+
 # Extensions reconnues à l’ingestion, indépendamment de la casse.
 SUPPORTED = {".pdf", ".txt", ".md"}
 # Repère les débuts d’articles tels que « Art. 3 », « Article premier » ou « Article unique ».
@@ -28,6 +30,27 @@ class Chunk:
     page: int | None
     # Contenu utilisé pour l’embedding et transmis au modèle si le passage est retenu.
     text: str
+    # Métadonnées juridiques (metadata.json). Vides si le corpus n’a pas de table ou si le
+    # fichier n’y figure pas. Placées en dernier avec des valeurs par défaut : le code qui
+    # construit Chunk(id, source, page, text) reste valable.
+    chunk_id: str | None = None          # identifiant lisible, ex. law_1978_art_37_2_v20260801_1
+    source_id: str | None = None         # ex. law_1978
+    article: str | None = None           # ex. 37/2
+    version_date: str | None = None      # AAAA-MM-JJ
+    themes: tuple[str, ...] = ()
+    niveau: str | None = None
+    langue: str | None = None
+
+
+# Identifiant lisible : article et version quand l’article est connu, sinon page et position.
+def readable_chunk_id(
+    source_id: str, article: str | None, version_date: str | None, page: int | None, number: int
+) -> str:
+    if article:
+        slug = re.sub(r"[^0-9a-z]+", "_", article.lower()).strip("_")
+        version = f"_v{version_date.replace('-', '')}" if version_date else ""
+        return f"{source_id}_art_{slug}{version}_{number}"
+    return f"{source_id}_p{page}_{number}" if page is not None else f"{source_id}_{number}"
 
 
 # Lit le document et renvoie une liste de couples (numéro de page, texte).
@@ -89,9 +112,13 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
         raise ValueError(f"Document directory does not exist: {root}")
     if not 0 <= overlap < size:
         raise ValueError("Chunk settings must satisfy 0 <= overlap < size.")
+    table = load_metadata(root)
     # Accumule les passages exploitables et les problèmes destinés au rapport d’ingestion.
     chunks: list[Chunk] = []
     issues: list[str] = []
+    if table is not None:
+        present = {table_key(p.relative_to(root).as_posix()) for p in root.rglob("*") if p.is_file()}
+        issues.extend(f"{name}: listed in {METADATA_FILE} but not found" for name in table if name not in present)
     # Trie les chemins pour garantir un ordre de traitement stable.
     for path in sorted(root.rglob("*")):
         # Construit le chemin affiché dans les citations et les rapports.
@@ -100,7 +127,7 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
         if path.is_symlink():
             issues.append(f"{source}: skipped symbolic link")
             continue
-        if not path.is_file():
+        if not path.is_file() or source == METADATA_FILE:
             continue
         if path.suffix.lower() not in SUPPORTED:
             issues.append(f"{source}: unsupported format")
@@ -110,6 +137,11 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
         except (OSError, UnicodeError, RuntimeError, subprocess.TimeoutExpired) as exc:
             issues.append(f"{source}: extraction failed ({exc})")
             continue
+        meta: DocumentMetadata | None = None
+        if table is not None:
+            meta = table.get(table_key(source))
+            if meta is None:
+                issues.append(f"{source}: missing from {METADATA_FILE}")
         for page, text in pages:
             if not text.strip():
                 # Précise la page dans le signalement lorsqu’un numéro est disponible.
@@ -121,6 +153,14 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
                 # Le préfixe de l’empreinte SHA-256 forme l’identifiant stocké avec le passage.
                 identity = f"{source}\0{page}\0{number}\0{part}"
                 chunk_id = hashlib.sha256(identity.encode()).hexdigest()[:24]
-                chunks.append(Chunk(chunk_id, source, page, part))
+                if meta is None:
+                    chunks.append(Chunk(chunk_id, source, page, part))
+                    continue
+                chunks.append(Chunk(
+                    chunk_id, source, page, part,
+                    chunk_id=readable_chunk_id(meta.source_id, None, meta.version_date, page, number),
+                    source_id=meta.source_id, version_date=meta.version_date,
+                    themes=meta.themes, niveau=meta.niveau, langue=meta.langue,
+                ))
     # Renvoie les passages extraits et la liste des problèmes rencontrés.
     return chunks, issues
