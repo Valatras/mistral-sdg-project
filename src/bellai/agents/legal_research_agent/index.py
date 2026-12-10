@@ -194,13 +194,11 @@ def _purge(client: ClientAPI, keep: set[str]) -> None:
                 pass
 
 
-def retrieve(collection: Collection, question: str, k: int, embed: Embed) -> list[Match]:
-    if k < 1 or not question.strip():
-        raise ValueError("Provide a nonempty question and a positive top-k.")
-    vectors = embed([question])
-    _validate_vectors(vectors, 1)
+def query(collection: Collection, vector: list[float], k: int, where: dict | None = None) -> list[Match]:
+    """Cherche les k passages les plus proches d’un vecteur, avec un filtre Chroma optionnel."""
     result = collection.query(
-        query_embeddings=vectors, n_results=k, include=["documents", "metadatas", "distances"]
+        query_embeddings=[vector], n_results=k, where=where,
+        include=["documents", "metadatas", "distances"],
     )
     return [
         Match(_chunk(id_, metadata, document), 1.0 - distance)
@@ -209,3 +207,17 @@ def retrieve(collection: Collection, question: str, k: int, embed: Embed) -> lis
             strict=True,
         )
     ]
+
+
+def embed_question(question: str, embed: Embed) -> list[float]:
+    vectors = embed([question])
+    _validate_vectors(vectors, 1)
+    return vectors[0]
+
+
+def retrieve(
+    collection: Collection, question: str, k: int, embed: Embed, where: dict | None = None
+) -> list[Match]:
+    if k < 1 or not question.strip():
+        raise ValueError("Provide a nonempty question and a positive top-k.")
+    return query(collection, embed_question(question, embed), k, where)

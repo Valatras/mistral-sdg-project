@@ -136,7 +136,7 @@ Champs indispensables par thème (`REQUIS` dans `normalisation.py`) :
 
 Les niveaux `ue` et `federal` sont toujours inclus. La région ajoutée dépend du thème : la région du domicile pour le chômage, puisque le service compétent (Forem, Actiris, VDAB ou ADG) en dépend, et la région du lieu de travail pour l’embauche, la discrimination et le licenciement. Si la région est inconnue, toutes les régions sont conservées pour ne pas exclure le bon texte.
 
-Le corpus contient le chemin source et, pour les PDF, le numéro de page. Les indications `themes` et `niveaux` sont disponibles dans le contexte et la recherche porte sur l’ensemble du corpus.
+La recherche filtre les passages avec ce contexte (`filtering.py`) : le niveau du passage doit figurer dans `niveaux`, et au moins un de ses thèmes dans `themes`. L’UE et le fédéral sont toujours ajoutés, même si un appelant les oublie. Une liste vide ne filtre pas ce champ (par exemple, le cas « autre » ne filtre pas les thèmes). S’il y a moins de `top_k` passages, la recherche complète d’abord sans les thèmes, puis sans aucun filtre ; les passages du filtre strict restent en tête, et `ResearchFinding.filtre` indique l’étape atteinte (`strict`, `sans_themes` ou `sans_filtre`). La langue ne filtre pas : elle fixe seulement la langue de la réponse, car le droit applicable dépend du lieu et non de la langue de l’utilisateur.
 
 ### Fichiers
 
@@ -164,7 +164,7 @@ Le corpus contient le chemin source et, pour les PDF, le numéro de page. Les in
 
 ## Legal research agent
 
-Le code RAG se trouve dans `src/bellai/agents/legal_research_agent/`. Le module `documents.py` extrait et découpe les documents, `index.py` gère l’index Chroma et la recherche de passages, et `answer.py` génère les réponses et leurs citations. Ces modules sont utilisés par les commandes `ingest` et `ask` ainsi que par le parcours de recherche après l’intake.
+Le code RAG se trouve dans `src/bellai/agents/legal_research_agent/`. Le module `documents.py` extrait et découpe les documents, `index.py` gère l’index Chroma et la recherche de passages, `filtering.py` applique le filtre de niveaux et de thèmes du dossier, et `answer.py` génère les réponses et leurs citations. Ces modules sont utilisés par les commandes `ingest` et `ask` ainsi que par le parcours de recherche après l’intake.
 
 Après l’ingestion, lancer le parcours interactif complet :
 

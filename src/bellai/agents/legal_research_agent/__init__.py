@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 
 from .answer import generate_answer
 from .documents import Chunk
-from .index import DEFAULT_INDEX, Embed, load_index, retrieve
+from .filtering import filtered_query
+from .index import DEFAULT_INDEX, Embed, embed_question, load_index
 
 if TYPE_CHECKING:
     from ..intake_agent.rag_context import ContexteRAG
@@ -20,6 +21,8 @@ class ResearchFinding:
     question: str
     answer: str
     sources: dict[str, Chunk]
+    # Étape de filtre atteinte : strict, sans_themes ou sans_filtre (voir filtering.py).
+    filtre: str = "strict"
 
 
 def research(
@@ -40,9 +43,11 @@ def research(
 
     collection = load_index(index, embedding_model)
     findings = []
-    # The corpus has source and page metadata, but no verified theme or jurisdiction labels.
+    # Filtre sur les niveaux et thèmes du dossier ; la langue ne sert qu'à la réponse.
+    niveaux, themes = context.get("niveaux", []), context.get("themes", [])
     for question in queries:
-        matches = retrieve(collection, question, top_k, embed)
+        vector = embed_question(question, embed)
+        matches, filtre = filtered_query(collection, vector, top_k, niveaux, themes)
         answer, sources = generate_answer(question, matches, chat, language=context["langue"])
-        findings.append(ResearchFinding(question, answer, sources))
+        findings.append(ResearchFinding(question, answer, sources, filtre))
     return findings
