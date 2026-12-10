@@ -59,6 +59,14 @@ def main() -> int:
     print("\n=== CaseFile ===")
     print(out["case_file"].model_dump_json(indent=2, exclude_defaults=True))
     print(f"\nAncienneté (mois) : {out.get('anciennete_mois')}")
+    if preavis := out.get("preavis"):
+        if preavis["statut"] == "calcule":
+            print(f"Préavis (congé par l'employeur) : {preavis['semaines']} semaines "
+                  f"à partir du {preavis['debut_preavis']} ({', '.join(preavis['articles'])})")
+        else:
+            print(f"Préavis : non calculé. {preavis['raison']}")
+    if organisme := out.get("organisme_regional"):
+        print(f"Service régional de l'emploi : {organisme['organisme']} ({organisme['region']})")
     print("\n=== Contexte RAG ===")
     print(json.dumps(out["contexte_rag"], indent=2, ensure_ascii=False))
 

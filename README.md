@@ -63,7 +63,7 @@ uv run --locked python -m bellai.agents.intake_agent
 uv run --locked python -m bellai.agents.intake_agent --provider claude
 ```
 
-Saisir le récit, puis valider une ligne vide. Répondre aux éventuelles questions de clarification en une ligne. Le terminal affiche ensuite le `CaseFile`, l’ancienneté calculée et le contexte RAG. Les clés peuvent être définies dans `.env`. Le récit et les réponses aux clarifications sont envoyés au fournisseur choisi.
+Saisir le récit, puis valider une ligne vide. Répondre aux éventuelles questions de clarification en une ligne. Le terminal affiche ensuite le `CaseFile`, l’ancienneté calculée, le délai de préavis ou le service régional de l’emploi selon le cas, et le contexte RAG. Les clés peuvent être définies dans `.env`. Le récit et les réponses aux clarifications sont envoyés au fournisseur choisi.
 
 Depuis du code :
 
@@ -104,7 +104,7 @@ START → intake → validation ─┬─ champs manquants ─→ clarification 
 | Nœud | Rôle | LLM |
 |---|---|---|
 | `intake` | Extrait le `CaseFile` du récit et des réponses de clarification. | oui |
-| `validation` | Normalise, calcule l’ancienneté, liste les champs manquants et rédige les questions. | non |
+| `validation` | Normalise, calcule l’ancienneté, le préavis (licenciement) et le service régional (chômage), liste les champs manquants et rédige les questions. | non |
 | `clarification` | Met le graphe en pause avec `interrupt()` et attend la réponse de l’utilisateur. Au maximum 2 tours (`MAX_TOURS_CLARIFICATION`). | non |
 | `preparation_rag` | Traduit le dossier en requêtes et en indications de thème et de région. | non |
 
@@ -113,7 +113,9 @@ Le LLM ne fait que l’extraction des faits. Les calculs et les vérifications s
 - la région est déduite du code postal (communes germanophones 4700–4799 comprises) et prime sur celle proposée par le LLM ;
 - le numéro de commission paritaire est nettoyé (`"CP 200"` devient `"200"`) ;
 - une date de début de contrat dans le futur et un âge improbable sont rejetés ;
-- l’ancienneté est calculée en mois entre la date de début et la notification du licenciement.
+- l’ancienneté est calculée en mois entre la date de début et la notification du licenciement ;
+- pour un licenciement, le délai de préavis est calculé par `src/bellai/tools/notice.py` (`compute_notice_period`) quand les deux dates sont connues. Le préavis prend cours le lundi qui suit la semaine de notification (art. 37/1), et l’ancienneté est mesurée à cette date (art. 37/4) ; elle peut donc dépasser d’un mois celle affichée plus haut. La grille est celle de l’article 37/2 du corpus, validée par l’équipe. Sont hors périmètre, avec la raison affichée : les contrats d’avant 2014 (calcul en deux parties), les contrats à durée déterminée, nettement définis ou intérimaires, et les congés de moins de six mois d’ancienneté donnés par l’employeur (le corpus indique une semaine, la valeur légale communiquée par l’équipe diffère ; tranches à confirmer). Pension, RCC, contre-préavis et motif grave ne sont pas vérifiés : ils sont listés comme hypothèses. La date de fin et l’indemnité ne sont pas calculées ;
+- pour un dossier de chômage, `src/bellai/tools/region.py` (`detect_region`, `infos_region`) indique le service régional de l’emploi compétent selon la région du domicile : Forem, Actiris, VDAB ou ADG, avec la langue officielle. La conversion code postal → région reste celle de `normalisation.py`.
 
 Champs indispensables par thème (`REQUIS` dans `normalisation.py`) :
 

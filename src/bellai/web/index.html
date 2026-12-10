@@ -172,6 +172,13 @@ function renderDossier(d) {
     const a = Math.floor(d.anciennete_mois / 12), m = d.anciennete_mois % 12;
     h += `<div class="stat" style="margin-bottom:12px"><b>${a} an${a > 1 ? "s" : ""} ${m} mois</b><span>ancienneté calculée (${d.anciennete_mois} mois)</span></div>`;
   }
+  if (d.preavis) {
+    const p = d.preavis;
+    h += p.statut === "calcule"
+      ? `<div class="stat" style="margin-bottom:12px"><b>${p.semaines} semaines</b><span>préavis (congé par l’employeur), à partir du ${esc(p.debut_preavis)} — ${esc(p.articles.join(", "))}</span></div>`
+      : `<p>Préavis non calculé : ${esc(p.raison)}</p>`;
+  }
+  if (d.organisme_regional) h += `<p>Service régional de l’emploi : <b>${esc(d.organisme_regional.organisme)}</b></p>`;
   if (d.manquants.length) h += `<p>Éléments manquants : <span class="chips">${d.manquants.map((x) => `<span class="chip miss">${esc(LABELS[x] || x)}</span>`).join("")}</span></p>`;
   h += `<dl>${champs.map(([k, v]) => `<dt>${esc(LABELS[k] || k)}</dt><dd>${fmt(k, v)}</dd>`).join("")}</dl>`;
   if (cf.questions_juridiques?.length) h += `<h3>Questions juridiques</h3><ol>${cf.questions_juridiques.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>`;

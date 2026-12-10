@@ -12,6 +12,7 @@ from langsmith import traceable
 from pydantic import BaseModel, Field, create_model
 
 from ...config import CLAUDE_INTAKE_MODEL, INTAKE_MODEL
+from ...tools import InfosRegion, Preavis, compute_notice_period, infos_region
 from .normalisation import anciennete_mois, champs_requis_manquants, normaliser, rediger_questions
 from .prompts import prompt_intake
 from .rag_context import ContexteRAG, construire_contexte_rag
@@ -24,6 +25,8 @@ class State(TypedDict, total=False):
     messages: Annotated[list, add_messages]
     case_file: CaseFile | None
     anciennete_mois: int | None
+    preavis: Preavis | None               # licenciement : délai calculé en Python
+    organisme_regional: InfosRegion | None  # chômage : Forem, Actiris, VDAB ou ADG
     manquants: list[str]
     questions: list[str]
     tours_clarification: int
@@ -31,6 +34,34 @@ class State(TypedDict, total=False):
 
 
 Extracteur = Callable[[list], CaseFile]
+
+
+def preavis_du_dossier(case: CaseFile) -> Preavis | None:
+    """Préavis d'un licenciement (congé par l'employeur) quand les deux dates sont connues."""
+    if "licenciement" not in case.cas_usage:
+        return None
+    if not (case.date_debut_contrat and case.date_notification_licenciement):
+        return None
+    try:
+        preavis = compute_notice_period(case.date_debut_contrat, case.date_notification_licenciement, "employeur")
+    except ValueError:
+        return None  # dates incohérentes : pas de calcul
+    if case.type_contrat in ("CDD", "travail_nettement_defini", "interim"):
+        return {**preavis, "statut": "hors_perimetre", "semaines": None,
+                "raison": f"Contrat {case.type_contrat} : l'article 37/2 vise le contrat à durée indéterminée."}
+    if case.protection_speciale:
+        preavis = {**preavis, "hypotheses": [*preavis["hypotheses"], (
+            "protection spéciale signalée (" + ", ".join(case.protection_speciale) + ") : le délai ne dit "
+            "rien de la validité du licenciement ni des indemnités de protection"
+        )]}
+    return preavis
+
+
+def organisme_du_dossier(case: CaseFile) -> InfosRegion | None:
+    """Service régional de l'emploi compétent (région du domicile) pour un dossier chômage."""
+    if "chomage" not in case.cas_usage or case.region_domicile == "inconnu":
+        return None
+    return infos_region(case.region_domicile)
 
 
 def default_extracteur(model: str | None = None) -> Extracteur:
@@ -116,6 +147,8 @@ def build_graph(extracteur: Extracteur | None = None, checkpointer: Any | None =
         return {
             "case_file": case,
             "anciennete_mois": anciennete_mois(case),
+            "preavis": preavis_du_dossier(case),
+            "organisme_regional": organisme_du_dossier(case),
             "manquants": manquants,
             # Les questions sont rédigées ici : à la reprise après interrupt(),
             # le nœud clarification est réexécuté, autant qu'il ne fasse rien de coûteux.

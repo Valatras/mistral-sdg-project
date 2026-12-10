@@ -120,12 +120,17 @@ def rediger_questions(manquants: list[str], langue: str) -> list[str]:
     return [QUESTIONS[c][langue] for c in manquants[:MAX_QUESTIONS] if c in QUESTIONS]
 
 
+def mois_complets(debut: date, fin: date) -> int:
+    """Nombre de mois complets entre deux dates (0 si fin précède debut)."""
+    mois = (fin.year - debut.year) * 12 + fin.month - debut.month
+    if fin.day < debut.day:
+        mois -= 1
+    return max(mois, 0)
+
+
 def anciennete_mois(case: CaseFile, today: date | None = None) -> int | None:
     """Ancienneté en mois complets, de la date de début à la notification (ou à aujourd'hui)."""
     if not case.date_debut_contrat:
         return None
     fin = case.date_notification_licenciement or today or date.today()
-    mois = (fin.year - case.date_debut_contrat.year) * 12 + fin.month - case.date_debut_contrat.month
-    if fin.day < case.date_debut_contrat.day:
-        mois -= 1
-    return max(mois, 0)
+    return mois_complets(case.date_debut_contrat, fin)

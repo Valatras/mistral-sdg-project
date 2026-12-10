@@ -49,6 +49,8 @@ def _etat(out: dict) -> dict:
         "status": "done",
         "case_file": out["case_file"].model_dump(mode="json", exclude_defaults=True),
         "anciennete_mois": out.get("anciennete_mois"),
+        "preavis": out.get("preavis"),
+        "organisme_regional": out.get("organisme_regional"),
         "manquants": out.get("manquants", []),
         "contexte_rag": out["contexte_rag"],
     }
