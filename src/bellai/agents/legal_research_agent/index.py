@@ -22,7 +22,7 @@ DEFAULT_INDEX = Path(".bellai/chroma")
 COLLECTION_PREFIX = "passages-"
 BATCH = 32
 # Champs de Chunk copiés tels quels dans les métadonnées Chroma (None et listes vides omis).
-_FIELDS = ("chunk_id", "source_id", "article", "version_date", "niveau", "langue", "page_fin")
+_FIELDS = ("chunk_id", "source_id", "article", "version_date", "niveau", "langue", "page_fin", "titre")
 
 
 class Match(NamedTuple):

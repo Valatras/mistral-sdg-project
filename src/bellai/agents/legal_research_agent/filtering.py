@@ -15,6 +15,7 @@ from collections.abc import Iterable
 
 from chromadb.api.models.Collection import Collection
 
+from .hybrid import CANDIDATES, hybrid_query
 from .index import Match, query
 
 TOUJOURS = ("ue", "federal")
@@ -58,12 +59,16 @@ def filtered_query(
     k: int,
     niveaux: Iterable[str],
     themes: Iterable[str],
+    question: str | None = None,
+    candidates: int = CANDIDATES,
 ) -> tuple[list[Match], str]:
     """Passages filtrés, complétés par des étapes plus larges s'il en manque.
 
     Les passages du filtre le plus strict restent en tête ; les étapes suivantes ne font
     que compléter jusqu'à k. Renvoie aussi l'étiquette de l'étape la plus large utilisée.
     Le même vecteur sert à chaque étape : aucun appel d'embedding en plus.
+    Avec `question`, chaque étape est une recherche hybride (BM25 + vecteurs, RRF) ;
+    sans, une recherche vectorielle seule.
     """
     niveaux, themes = list(niveaux), list(themes)
     etapes = [
@@ -80,7 +85,11 @@ def filtered_query(
             continue  # même filtre que l'étape précédente : inutile de relancer
         previous = where
         filtre = SANS_FILTRE if where is None else etiquette
-        for match in query(collection, vector, k, where):
+        found = (
+            hybrid_query(collection, question, vector, k, where, candidates)
+            if question else query(collection, vector, k, where)
+        )
+        for match in found:
             if match.chunk.id not in seen and len(matches) < k:
                 seen.add(match.chunk.id)
                 matches.append(match)

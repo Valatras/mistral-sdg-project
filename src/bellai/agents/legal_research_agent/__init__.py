@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from .answer import generate_answer
 from .documents import Chunk
 from .filtering import filtered_query
+from .hybrid import CANDIDATES
 from .index import DEFAULT_INDEX, Embed, embed_question, load_index
 
 if TYPE_CHECKING:
@@ -33,6 +34,7 @@ def research(
     chat: Callable[[str, str], str],
     index: Path = DEFAULT_INDEX,
     top_k: int = 5,
+    candidates: int = CANDIDATES,
 ) -> list[ResearchFinding]:
     """Return a grounded finding per distinct, nonempty query."""
     if top_k < 1:
@@ -43,11 +45,14 @@ def research(
 
     collection = load_index(index, embedding_model)
     findings = []
-    # Filtre sur les niveaux et thèmes du dossier ; la langue ne sert qu'à la réponse.
+    # Recherche hybride (BM25 + vecteurs, RRF) filtrée sur les niveaux et thèmes du dossier ;
+    # la langue ne sert qu'à la réponse.
     niveaux, themes = context.get("niveaux", []), context.get("themes", [])
     for question in queries:
         vector = embed_question(question, embed)
-        matches, filtre = filtered_query(collection, vector, top_k, niveaux, themes)
+        matches, filtre = filtered_query(
+            collection, vector, top_k, niveaux, themes, question=question, candidates=candidates
+        )
         answer, sources = generate_answer(question, matches, chat, language=context["langue"])
         findings.append(ResearchFinding(question, answer, sources, filtre))
     return findings

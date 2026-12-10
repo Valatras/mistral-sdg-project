@@ -58,6 +58,8 @@ class Chunk:
     langue: str | None = None
     # Dernière page PDF du passage quand il déborde sur la page suivante, sinon None.
     page_fin: int | None = None
+    # Titre du document (metadata.json), utilisé par la recherche lexicale BM25.
+    titre: str | None = None
 
 
 # Identifiant lisible : article et version quand l’article est connu, sinon page et position.
@@ -262,6 +264,7 @@ def load_chunks(root: Path, size: int, overlap: int) -> tuple[list[Chunk], list[
                 ),
                 source_id=meta.source_id, article=article, version_date=meta.version_date,
                 themes=meta.themes, niveau=meta.niveau, langue=meta.langue, page_fin=page_fin,
+                titre=meta.titre,
             ))
     # Renvoie les passages extraits et la liste des problèmes rencontrés.
     return chunks, issues
