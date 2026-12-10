@@ -1,4 +1,4 @@
-"""Prépare les requêtes RAG et les indications de thème et de région du dossier."""
+"""Builds the RAG queries and the theme and region hints of the case file."""
 
 from typing import TypedDict
 
@@ -6,11 +6,11 @@ from .schema import CaseFile
 
 REGIONS = ("wallonie", "bruxelles", "flandre", "communaute_germanophone")
 
-# Thème → quelle région compte : lieu de travail ou domicile
-#   - chômage : le service régional compétent (Forem / Actiris / VDAB / ADG) dépend du domicile
-#   - embauche / discrimination : le décret applicable dépend du lieu de travail
-#   - licenciement : surtout fédéral, mais le lieu de travail sert pour les règles régionales
-REGION_PERTINENTE = {
+# Theme → which region matters: place of work or residence
+#   - unemployment: the competent regional office (Forem / Actiris / VDAB / ADG) depends on residence
+#   - hiring / discrimination: the applicable decree depends on the place of work
+#   - dismissal: mostly federal, but the place of work matters for regional rules
+RELEVANT_REGION = {
     "chomage": "region_domicile",
     "embauche": "region_travail",
     "discrimination": "region_travail",
@@ -18,27 +18,28 @@ REGION_PERTINENTE = {
 }
 
 
-class ContexteRAG(TypedDict):
-    requetes: list[str]          # textes à chercher (embeddings)
-    themes: list[str]            # thèmes repérés dans le dossier
-    niveaux: list[str]           # niveaux à considérer (ue, federal et régions pertinentes)
-    langue: str                  # langue de réponse
+class RagContext(TypedDict):
+    # Keys stay in French: they are part of the web API's JSON.
+    requetes: list[str]          # texts to search for (embeddings)
+    themes: list[str]            # themes found in the case file
+    niveaux: list[str]           # levels to consider (ue, federal and relevant regions)
+    langue: str                  # answer language
 
 
-def construire_contexte_rag(case: CaseFile) -> ContexteRAG:
+def build_rag_context(case: CaseFile) -> RagContext:
     themes = [t for t in case.cas_usage if t != "autre"]
 
-    # UE et fédéral s'appliquent partout ; on ajoute les régions pertinentes pour les thèmes.
-    niveaux = dict.fromkeys(("ue", "federal"))
+    # EU and federal law apply everywhere; add the regions relevant to the themes.
+    levels = dict.fromkeys(("ue", "federal"))
     for theme in themes or ["autre"]:
-        champ = REGION_PERTINENTE.get(theme)
-        region = getattr(case, champ) if champ else "inconnu"
+        field = RELEVANT_REGION.get(theme)
+        region = getattr(case, field) if field else "inconnu"
         if region in REGIONS:
-            niveaux[region] = None
+            levels[region] = None
         elif region == "inconnu":
-            # Région inconnue : ne pas exclure de documents régionaux
-            niveaux.update(dict.fromkeys(REGIONS))
+            # Unknown region: do not exclude regional documents
+            levels.update(dict.fromkeys(REGIONS))
 
-    requetes = list(case.questions_juridiques) or list(case.faits_cles)
+    queries = list(case.questions_juridiques) or list(case.faits_cles)
 
-    return ContexteRAG(requetes=requetes, themes=themes, niveaux=list(niveaux), langue=case.langue)
+    return RagContext(requetes=queries, themes=themes, niveaux=list(levels), langue=case.langue)

@@ -1,6 +1,6 @@
 from datetime import date
 
-PROMPT_INTAKE = """Tu es l'agent d'accueil d'un assistant juridique en droit du travail belge.
+INTAKE_PROMPT = """Tu es l'agent d'accueil d'un assistant juridique en droit du travail belge.
 Ta seule tâche : extraire les FAITS du récit de l'utilisateur dans le schéma fourni.
 
 Règles :
@@ -17,5 +17,5 @@ Règles :
 """
 
 
-def prompt_intake(today: date | None = None) -> str:
-    return PROMPT_INTAKE.format(today=(today or date.today()).isoformat())
+def intake_prompt(today: date | None = None) -> str:
+    return INTAKE_PROMPT.format(today=(today or date.today()).isoformat())

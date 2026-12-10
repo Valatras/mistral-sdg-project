@@ -21,7 +21,7 @@ Embed = Callable[[list[str]], list[list[float]]]
 DEFAULT_INDEX = Path(".bellai/chroma")
 COLLECTION_PREFIX = "passages-"
 BATCH = 32
-# Champs de Chunk copiés tels quels dans les métadonnées Chroma (None et listes vides omis).
+# Chunk fields copied as is into the Chroma metadata (None and empty lists omitted).
 _FIELDS = ("chunk_id", "source_id", "article", "version_date", "niveau", "langue", "page_fin", "titre")
 
 
@@ -31,7 +31,7 @@ class Match(NamedTuple):
 
 
 def chunk_metadata(chunk: Chunk) -> dict:
-    """Métadonnées Chroma d’un passage. Chroma refuse None et les listes vides."""
+    """Chroma metadata of a passage. Chroma rejects None and empty lists."""
     metadata: dict = {"source": chunk.source}
     if chunk.page is not None:
         metadata["page"] = chunk.page
@@ -112,8 +112,8 @@ def build_index(
     if path.is_file():
         raise ValueError("Pass a directory to --index for Chroma.")
 
-    # L’empreinte couvre les métadonnées : corriger metadata.json publie une nouvelle collection,
-    # sans appel d’embedding puisque les vecteurs sont repris par identifiant.
+    # The fingerprint covers the metadata: fixing metadata.json publishes a new collection,
+    # with no embedding call since vectors are reused by ID.
     fingerprint = hashlib.sha256("\n".join(
         json.dumps([chunk.id, chunk_metadata(chunk)], ensure_ascii=False, sort_keys=True) for chunk in chunks
     ).encode()).hexdigest()
@@ -175,7 +175,7 @@ def build_index(
 
 
 def _stored_vectors(collection: Collection, ids: list[str]) -> dict[str, list[float]]:
-    """Vecteurs déjà calculés dans la collection active, par identifiant de passage."""
+    """Vectors already computed in the active collection, by passage ID."""
     if not ids:
         return {}
     stored = collection.get(ids=ids, include=["embeddings"])
@@ -183,8 +183,8 @@ def _stored_vectors(collection: Collection, ids: list[str]) -> dict[str, list[fl
 
 
 def _purge(client: ClientAPI, keep: set[str]) -> None:
-    """Supprime les anciennes collections. Garde la nouvelle et la précédente, que des lecteurs
-    en cours (serveur web) peuvent encore utiliser jusqu’à la fin de leur requête."""
+    """Deletes old collections. Keeps the new one and the previous one, which running readers
+    (web server) may still use until the end of their request."""
     for collection in client.list_collections():
         name = collection if isinstance(collection, str) else collection.name
         if name.startswith(COLLECTION_PREFIX) and name not in keep:
@@ -195,7 +195,7 @@ def _purge(client: ClientAPI, keep: set[str]) -> None:
 
 
 def query(collection: Collection, vector: list[float], k: int, where: dict | None = None) -> list[Match]:
-    """Cherche les k passages les plus proches d’un vecteur, avec un filtre Chroma optionnel."""
+    """Finds the k passages closest to a vector, with an optional Chroma filter."""
     result = collection.query(
         query_embeddings=[vector], n_results=k, where=where,
         include=["documents", "metadatas", "distances"],
@@ -214,7 +214,7 @@ def embed_question(question: str, embed: Embed) -> list[float]:
 
 
 def embed_questions(questions: list[str], embed: Embed) -> list[list[float]]:
-    """Un seul appel d'embedding pour toutes les questions."""
+    """A single embedding call for all questions."""
     vectors = embed(questions)
     _validate_vectors(vectors, len(questions))
     return vectors

@@ -13,7 +13,7 @@ from bellai.agents.legal_research_agent import research, research_with_mistral
 from bellai.agents.legal_research_agent.answer import InvalidAnswer, generate_answer
 from bellai.agents.legal_research_agent.documents import Chunk
 from bellai.agents.legal_research_agent.index import Match, build_index
-from bellai.config import RETRY, Models, api_error, masquer
+from bellai.config import RETRY, Models, api_error, mask_secrets
 from bellai.evals import intake as evaluation
 
 KEY = "sk-test-0123456789abcdef"
@@ -21,12 +21,12 @@ KEY = "sk-test-0123456789abcdef"
 
 class ApiErrorTests(unittest.TestCase):
     def test_masks_known_keys_and_secret_patterns(self):
-        message = masquer(f"bad key {KEY}, Authorization: Bearer abc.def, api_key=zzz", KEY)
+        message = mask_secrets(f"bad key {KEY}, Authorization: Bearer abc.def, api_key=zzz", KEY)
         self.assertNotIn(KEY, message)
         self.assertNotIn("abc.def", message)
         self.assertNotIn("zzz", message)
         self.assertIn("Bearer ***", message)
-        self.assertTrue(masquer("x" * 1000).endswith("…"))
+        self.assertTrue(mask_secrets("x" * 1000).endswith("…"))
 
     def test_error_keeps_type_status_and_original_message(self):
         class SDKError(Exception):
@@ -116,9 +116,9 @@ STORIES = {
 }
 
 
-def fake_extracteur(prompts: list):
-    """A : licenciement complet (âge inventé) ; B : chômage, région fournie après clarification."""
-    def extraire(messages):
+def fake_extractor(prompts: list):
+    """A: complete dismissal (invented age); B: unemployment, region given after clarification."""
+    def extract(messages):
         system = messages[0][1]
         prompts.append(system)
         texts = [m[1] if isinstance(m, tuple) else m.content for m in messages[1:]]
@@ -127,65 +127,65 @@ def fake_extracteur(prompts: list):
                             date_notification_licenciement=date(2026, 11, 5), categorie="employe",
                             salaire_brut_mensuel=3100.0, urgence="haute",
                             motif_invoque="Des retards répétés le matin", age=41)
-        complet = "4000" in texts
+        complete = "4000" in texts
         return CaseFile(cas_usage=["chomage"], age=30, date_fin_contrat=date(2026, 10, 31),
-                        code_postal_domicile="4000" if complet else None)
-    return extraire
+                        code_postal_domicile="4000" if complete else None)
+    return extract
 
 
 class EvaluationTests(unittest.TestCase):
     def test_comparison_rules(self):
-        self.assertTrue(evaluation.conforme("date_debut_contrat", "2026-11-03", "2026-11-09"))
-        self.assertFalse(evaluation.conforme("date_debut_contrat", "2026-11-03", "2026-12-03"))
-        self.assertTrue(evaluation.conforme("cas_usage", ["a", "b"], ["b", "a"]))
-        self.assertTrue(evaluation.conforme("urgence", "moyenne ou haute", "haute"))
-        self.assertFalse(evaluation.conforme("urgence", "haute", "moyenne"))
-        self.assertTrue(evaluation.conforme("motif_invoque", "raisons économiques", "Raisons economiques du site"))
-        self.assertTrue(evaluation.conforme("motif_grave", True, True))
-        self.assertFalse(evaluation.conforme("motif_grave", True, None))
-        self.assertTrue(evaluation.conforme("salaire_brut_mensuel", 3100, 3100.0))
+        self.assertTrue(evaluation.value_matches("date_debut_contrat", "2026-11-03", "2026-11-09"))
+        self.assertFalse(evaluation.value_matches("date_debut_contrat", "2026-11-03", "2026-12-03"))
+        self.assertTrue(evaluation.value_matches("cas_usage", ["a", "b"], ["b", "a"]))
+        self.assertTrue(evaluation.value_matches("urgence", "moyenne ou haute", "haute"))
+        self.assertFalse(evaluation.value_matches("urgence", "haute", "moyenne"))
+        self.assertTrue(evaluation.value_matches("motif_invoque", "raisons économiques", "Raisons economiques du site"))
+        self.assertTrue(evaluation.value_matches("motif_grave", True, True))
+        self.assertFalse(evaluation.value_matches("motif_grave", True, None))
+        self.assertTrue(evaluation.value_matches("salaire_brut_mensuel", 3100, 3100.0))
 
     def test_run_and_score_with_a_fake_extractor(self):
         prompts = []
-        resultats = evaluation.executer_tout(STORIES["stories"], fake_extracteur(prompts), date(2026, 11, 20))
-        self.assertTrue(all("2026-11-20" in p for p in prompts))  # date de référence injectée
-        self.assertEqual(resultats["B"]["tours_clarification"], 1)
-        rapport = evaluation.scorer(STORIES["stories"], resultats)
-        self.assertEqual(rapport["precision_par_champ"]["cas_usage"], {"corrects": 2, "total": 2, "precision": 1.0})
-        self.assertEqual(rapport["precision_par_champ"]["region_domicile"]["corrects"], 1)
-        self.assertEqual(rapport["champs_inventes"], [{"id": "A", "champ": "age", "obtenu": 41}])
-        self.assertEqual(rapport["clarification"], {"corrects": 2, "total": 2})
-        self.assertEqual(rapport["erreurs"], [])
+        results = evaluation.run_all(STORIES["stories"], fake_extractor(prompts), date(2026, 11, 20))
+        self.assertTrue(all("2026-11-20" in p for p in prompts))  # reference date injected
+        self.assertEqual(results["B"]["tours_clarification"], 1)
+        report = evaluation.score(STORIES["stories"], results)
+        self.assertEqual(report["precision_par_champ"]["cas_usage"], {"corrects": 2, "total": 2, "precision": 1.0})
+        self.assertEqual(report["precision_par_champ"]["region_domicile"]["corrects"], 1)
+        self.assertEqual(report["champs_inventes"], [{"id": "A", "champ": "age", "obtenu": 41}])
+        self.assertEqual(report["clarification"], {"corrects": 2, "total": 2})
+        self.assertEqual(report["erreurs"], [])
 
     def test_save_then_rescore_without_api(self):
         with tempfile.TemporaryDirectory() as directory:
             stories, saved = Path(directory) / "stories.json", Path(directory) / "out.json"
             stories.write_text(json.dumps(STORIES), encoding="utf-8")
             with (
-                patch.object(evaluation, "extracteur_pour", return_value=fake_extracteur([])) as factory,
+                patch.object(evaluation, "extractor_for", return_value=fake_extractor([])) as factory,
                 redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(evaluation.main(["--stories", str(stories), "--save", str(saved)]), 0)
             factory.assert_called_once_with("mistral")
             stdout = io.StringIO()
-            with patch.object(evaluation, "extracteur_pour") as factory, redirect_stdout(stdout):
+            with patch.object(evaluation, "extractor_for") as factory, redirect_stdout(stdout):
                 self.assertEqual(evaluation.main(["--stories", str(stories), "--from", str(saved), "--json"]), 0)
             factory.assert_not_called()
-            rapport = json.loads(stdout.getvalue())
-            self.assertEqual(len(rapport["champs_inventes"]), 1)
+            report = json.loads(stdout.getvalue())
+            self.assertEqual(len(report["champs_inventes"]), 1)
 
     def test_api_failure_is_reported_not_raised(self):
-        resultats = evaluation.executer_tout(STORIES["stories"][:1], Mock(side_effect=RuntimeError("down")),
+        results = evaluation.run_all(STORIES["stories"][:1], Mock(side_effect=RuntimeError("down")),
                                              date(2026, 11, 20))
-        rapport = evaluation.scorer(STORIES["stories"][:1], resultats)
-        self.assertEqual(rapport["non_evalues"][0]["id"], "A")
+        report = evaluation.score(STORIES["stories"][:1], results)
+        self.assertEqual(report["non_evalues"][0]["id"], "A")
 
     def test_real_story_file_fields_exist_in_the_schema(self):
-        _, stories = evaluation.charger()
-        champs = set(CaseFile.model_fields)
+        _, stories = evaluation.load_stories()
+        fields = set(CaseFile.model_fields)
         for story in stories:
             with self.subTest(story=story["id"]):
-                self.assertLessEqual(set(story["attendu"]) | set(story["doit_rester_null"]), champs)
+                self.assertLessEqual(set(story["attendu"]) | set(story["doit_rester_null"]), fields)
 
 
 if __name__ == "__main__":

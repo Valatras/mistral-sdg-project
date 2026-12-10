@@ -1,4 +1,7 @@
-"""Métadonnées juridiques des documents du corpus, lues dans une table écrite à la main."""
+"""Legal metadata of the corpus documents, read from a hand-written table.
+
+The table's keys and values (titre, niveau, langue, ...) stay in French: they are stored in the
+Chroma index and must match the intake's values."""
 
 import json
 import re
@@ -7,18 +10,18 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-# Nom de la table, à la racine du corpus. Elle est exclue de l'ingestion.
+# Name of the table, at the root of the corpus. It is excluded from ingestion.
 METADATA_FILE = "metadata.json"
 
-# Mêmes valeurs que ContexteRAG.themes et ContexteRAG.niveaux (vérifié par les tests).
+# Same values as RagContext.themes and RagContext.niveaux (checked by the tests).
 THEMES = ("embauche", "licenciement", "chomage", "discrimination")
-NIVEAUX = ("ue", "federal", "wallonie", "bruxelles", "flandre", "communaute_germanophone")
-LANGUES = ("fr", "nl", "en", "de")
+LEVELS = ("ue", "federal", "wallonie", "bruxelles", "flandre", "communaute_germanophone")
+LANGUAGES = ("fr", "nl", "en", "de")
 SOURCE_ID = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
 
 
 def table_key(relative_path: str) -> str:
-    """Clé de la table : macOS renvoie les noms accentués en NFD, la table est écrite en NFC."""
+    """Table key: macOS returns accented names in NFD, the table is written in NFC."""
     return unicodedata.normalize("NFC", relative_path)
 
 
@@ -35,31 +38,31 @@ class DocumentMetadata:
 def _document(name: str, entry: object) -> DocumentMetadata:
     if not isinstance(entry, dict):
         raise ValueError(f"{METADATA_FILE}: {name}: expected an object.")
-    source_id, titre = entry.get("source_id"), entry.get("titre")
-    niveau, themes, langue = entry.get("niveau"), entry.get("themes"), entry.get("langue")
+    source_id, title = entry.get("source_id"), entry.get("titre")
+    level, themes, language = entry.get("niveau"), entry.get("themes"), entry.get("langue")
     version_date = entry.get("version_date")
     if not isinstance(source_id, str) or not SOURCE_ID.match(source_id):
         raise ValueError(f"{METADATA_FILE}: {name}: source_id must be lowercase snake_case.")
-    if not isinstance(titre, str) or not titre.strip():
+    if not isinstance(title, str) or not title.strip():
         raise ValueError(f"{METADATA_FILE}: {name}: titre is required.")
-    if niveau not in NIVEAUX:
-        raise ValueError(f"{METADATA_FILE}: {name}: niveau must be one of {', '.join(NIVEAUX)}.")
+    if level not in LEVELS:
+        raise ValueError(f"{METADATA_FILE}: {name}: niveau must be one of {', '.join(LEVELS)}.")
     if not isinstance(themes, list) or not themes or any(t not in THEMES for t in themes):
         raise ValueError(f"{METADATA_FILE}: {name}: themes must be a nonempty list of {', '.join(THEMES)}.")
-    if langue not in LANGUES:
-        raise ValueError(f"{METADATA_FILE}: {name}: langue must be one of {', '.join(LANGUES)}.")
+    if language not in LANGUAGES:
+        raise ValueError(f"{METADATA_FILE}: {name}: langue must be one of {', '.join(LANGUAGES)}.")
     if version_date is not None:
         try:
             date.fromisoformat(version_date)
         except (TypeError, ValueError):
             raise ValueError(f"{METADATA_FILE}: {name}: version_date must be YYYY-MM-DD or null.") from None
-    return DocumentMetadata(source_id, titre.strip(), niveau, tuple(dict.fromkeys(themes)), langue, version_date)
+    return DocumentMetadata(source_id, title.strip(), level, tuple(dict.fromkeys(themes)), language, version_date)
 
 
 def load_metadata(root: Path) -> dict[str, DocumentMetadata] | None:
-    """Table chemin relatif → métadonnées, ou None si le corpus n'a pas de table.
+    """Table relative path → metadata, or None if the corpus has no table.
 
-    Une table invalide lève ValueError : mieux vaut refuser l'ingestion qu'indexer un filtre faux.
+    An invalid table raises ValueError: better to refuse ingestion than to index a wrong filter.
     """
     path = root / METADATA_FILE
     if not path.is_file():

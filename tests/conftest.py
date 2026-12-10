@@ -2,6 +2,6 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _eco_log_isole(tmp_path, monkeypatch):
-    """Les tests n'écrivent jamais dans le vrai journal écologique."""
+def _isolated_eco_log(tmp_path, monkeypatch):
+    """Tests never write to the real environmental log."""
     monkeypatch.setenv("ECO_LOG", str(tmp_path / "eco_calls.jsonl"))

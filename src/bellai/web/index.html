@@ -137,7 +137,7 @@ const LABELS = {
   protection_speciale: "Protection spéciale", motif_invoque: "Motif invoqué", motif_grave: "Motif grave",
   urgence: "Urgence", etat_emotionnel: "État émotionnel",
 };
-const LISTES = ["questions_juridiques", "faits_cles"];
+const LIST_FIELDS = ["questions_juridiques", "faits_cles"];
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {
@@ -165,9 +165,9 @@ function fmt(k, v) {
   return esc(v);
 }
 
-function renderDossier(d) {
+function renderCaseFile(d) {
   const cf = d.case_file, ctx = d.contexte_rag;
-  const champs = Object.entries(cf).filter(([k]) => !LISTES.includes(k));
+  const fields = Object.entries(cf).filter(([k]) => !LIST_FIELDS.includes(k));
   let h = "";
   if (d.anciennete_mois != null) {
     const a = Math.floor(d.anciennete_mois / 12), m = d.anciennete_mois % 12;
@@ -181,7 +181,7 @@ function renderDossier(d) {
   }
   if (d.organisme_regional) h += `<p>Service régional de l’emploi : <b>${esc(d.organisme_regional.organisme)}</b></p>`;
   if (d.manquants.length) h += `<p>Éléments manquants : <span class="chips">${d.manquants.map((x) => `<span class="chip miss">${esc(LABELS[x] || x)}</span>`).join("")}</span></p>`;
-  h += `<dl>${champs.map(([k, v]) => `<dt>${esc(LABELS[k] || k)}</dt><dd>${fmt(k, v)}</dd>`).join("")}</dl>`;
+  h += `<dl>${fields.map(([k, v]) => `<dt>${esc(LABELS[k] || k)}</dt><dd>${fmt(k, v)}</dd>`).join("")}</dl>`;
   if (cf.questions_juridiques?.length) h += `<h3>Questions juridiques</h3><ol>${cf.questions_juridiques.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>`;
   if (cf.faits_cles?.length) h += `<h3>Faits clés</h3><ul class="facts">${cf.faits_cles.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>`;
   h += `<h3>Contexte RAG</h3><div class="chips">${ctx.themes.map((t) => `<span class="chip theme">${esc(t)}</span>`).join("")}${ctx.niveaux.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}<span class="chip">langue : ${esc(ctx.langue)}</span></div>`;
@@ -199,27 +199,27 @@ function handle(d) {
   } else {
     $("answerBox").hidden = true;
     addMsg("BellAI", "Dossier complet. Voir le panneau de droite.", "agent");
-    renderDossier(d);
+    renderCaseFile(d);
   }
 }
 
 async function start() {
-  const recit = $("recit").value.trim();
-  if (!recit) return showError("Écrivez d’abord un récit.");
-  reset(false); addMsg("Vous", esc(recit), "user");
+  const story = $("recit").value.trim();
+  if (!story) return showError("Écrivez d’abord un récit.");
+  reset(false); addMsg("Vous", esc(story), "user");
   const s = stories.find((x) => x.id === $("preset").value);
   pendingAnswers = s ? [...s.reponses] : [];
   busy(true, "Extraction en cours…");
-  try { const d = await api("/api/start", {recit, provider: $("provider").value}); threadId = d.thread_id; handle(d); }
+  try { const d = await api("/api/start", {recit: story, provider: $("provider").value}); threadId = d.thread_id; handle(d); }
   catch (e) { showError(e); } finally { busy(false); }
 }
 
 async function send() {
-  const reponse = $("answer").value.trim();
-  if (!reponse || !threadId) return;
-  addMsg("Vous", esc(reponse), "user"); $("answer").value = ""; showError(null);
+  const answer = $("answer").value.trim();
+  if (!answer || !threadId) return;
+  addMsg("Vous", esc(answer), "user"); $("answer").value = ""; showError(null);
   busy(true, "Mise à jour du dossier…");
-  try { handle(await api("/api/resume", {thread_id: threadId, reponse})); }
+  try { handle(await api("/api/resume", {thread_id: threadId, reponse: answer})); }
   catch (e) { showError(e); } finally { busy(false); }
 }
 

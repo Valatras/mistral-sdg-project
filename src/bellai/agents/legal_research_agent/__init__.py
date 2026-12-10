@@ -14,7 +14,7 @@ from .hybrid import CANDIDATES
 from .index import DEFAULT_INDEX, Embed, embed_questions, load_index
 
 if TYPE_CHECKING:
-    from ..intake_agent.rag_context import ContexteRAG
+    from ..intake_agent.rag_context import RagContext
 
 
 @dataclass(frozen=True)
@@ -22,12 +22,12 @@ class ResearchFinding:
     question: str
     answer: str
     sources: dict[str, Chunk]
-    # Étape de filtre atteinte : strict, sans_themes ou sans_filtre (voir filtering.py).
-    filtre: str = "strict"
+    # Filter stage reached: strict, sans_themes or sans_filtre (see filtering.py).
+    filter_stage: str = "strict"
 
 
 def research(
-    context: ContexteRAG,
+    context: RagContext,
     *,
     embedding_model: str,
     embed: Embed,
@@ -45,23 +45,23 @@ def research(
 
     collection = load_index(index, embedding_model)
     findings = []
-    # Recherche hybride (BM25 + vecteurs, RRF) filtrée sur les niveaux et thèmes du dossier ;
-    # la langue ne sert qu'à la réponse.
-    niveaux, themes = context.get("niveaux", []), context.get("themes", [])
+    # Hybrid search (BM25 + vectors, RRF) filtered on the case file's levels and themes;
+    # the language is only used for the answer.
+    levels, themes = context.get("niveaux", []), context.get("themes", [])
     vectors = embed_questions(list(queries), embed)
     for question, vector in zip(queries, vectors, strict=True):
-        matches, filtre = filtered_query(
-            collection, vector, top_k, niveaux, themes, question=question, candidates=candidates
+        matches, filter_stage = filtered_query(
+            collection, vector, top_k, levels, themes, question=question, candidates=candidates
         )
         answer, sources = generate_answer(question, matches, chat, language=context["langue"])
-        findings.append(ResearchFinding(question, answer, sources, filtre))
+        findings.append(ResearchFinding(question, answer, sources, filter_stage))
     return findings
 
 
 def research_with_mistral(
-    context: ContexteRAG, *, index: Path = DEFAULT_INDEX, top_k: int = 5
+    context: RagContext, *, index: Path = DEFAULT_INDEX, top_k: int = 5
 ) -> list[ResearchFinding]:
-    """research() avec les modèles Mistral du projet (CLI de l'intake et serveur web)."""
+    """research() with the project's Mistral models (intake CLI and web server)."""
     from ...config import LEGAL_RESEARCH_MODEL, Models
 
     models = Models(chat_model=LEGAL_RESEARCH_MODEL)

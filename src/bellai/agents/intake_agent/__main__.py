@@ -1,4 +1,4 @@
-"""Essai interactif de l'intake agent dans le terminal.
+"""Interactive test of the intake agent in the terminal.
 
     uv run python -m bellai.agents.intake_agent
 """
@@ -17,13 +17,13 @@ from ..legal_research_agent.answer import format_source
 from ..legal_research_agent.index import DEFAULT_INDEX
 from ..legal_research_agent import research_with_mistral
 from . import build_graph
-from .graph import FOURNISSEURS, extracteur_pour
+from .graph import PROVIDERS, extractor_for
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Recueillir un dossier et rechercher des sources juridiques.")
     parser.add_argument(
-        "--provider", choices=FOURNISSEURS,
+        "--provider", choices=PROVIDERS,
         help="Fournisseur de l’intake (INTAKE_PROVIDER ou Mistral par défaut)",
     )
     parser.add_argument("--research", action="store_true", help="Rechercher après les clarifications")
@@ -35,37 +35,37 @@ def main() -> int:
 
     load_dotenv()
     try:
-        app = build_graph(extracteur=extracteur_pour(args.provider))
+        app = build_graph(extractor=extractor_for(args.provider))
     except ValueError as exc:
         print(f"Erreur de configuration : {exc}", file=sys.stderr)
         return 1
     config = {"configurable": {"thread_id": str(uuid.uuid4())}}
 
     print("Racontez votre situation (ligne vide pour terminer) :")
-    lignes = []
-    while (ligne := input("> ")) != "":
-        lignes.append(ligne)
-    out = app.invoke({"messages": [("user", "\n".join(lignes))]}, config)
+    lines = []
+    while (line := input("> ")) != "":
+        lines.append(line)
+    out = app.invoke({"messages": [("user", "\n".join(lines))]}, config)
 
-    # Boucle de clarification : le graphe se met en pause tant qu'il manque des infos
+    # Clarification loop: the graph pauses as long as information is missing
     while "__interrupt__" in out:
         print("\nL'agent a besoin de précisions :")
         for q in out["__interrupt__"][0].value:
             print(f"  - {q}")
-        reponse = input("> ")
-        out = app.invoke(Command(resume=reponse), config)
+        answer = input("> ")
+        out = app.invoke(Command(resume=answer), config)
 
     print("\n=== CaseFile ===")
     print(out["case_file"].model_dump_json(indent=2, exclude_defaults=True))
     print(f"\nAncienneté (mois) : {out.get('anciennete_mois')}")
-    if preavis := out.get("preavis"):
-        if preavis["statut"] == "calcule":
-            print(f"Préavis (congé par l'employeur) : {preavis['semaines']} semaines "
-                  f"à partir du {preavis['debut_preavis']} ({', '.join(preavis['articles'])})")
+    if notice := out.get("preavis"):
+        if notice["statut"] == "calcule":
+            print(f"Préavis (congé par l'employeur) : {notice['semaines']} semaines "
+                  f"à partir du {notice['debut_preavis']} ({', '.join(notice['articles'])})")
         else:
-            print(f"Préavis : non calculé. {preavis['raison']}")
-    if organisme := out.get("organisme_regional"):
-        print(f"Service régional de l'emploi : {organisme['organisme']} ({organisme['region']})")
+            print(f"Préavis : non calculé. {notice['raison']}")
+    if office := out.get("organisme_regional"):
+        print(f"Service régional de l'emploi : {office['organisme']} ({office['region']})")
     print("\n=== Contexte RAG ===")
     print(json.dumps(out["contexte_rag"], indent=2, ensure_ascii=False))
 

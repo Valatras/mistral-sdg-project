@@ -1,20 +1,20 @@
-"""Suivi écologique des appels LLM : énergie, CO2 et eau estimés par EcoLogits.
+"""Environmental tracking of LLM calls: energy, CO2 and water estimated by EcoLogits.
 
-Chaque appel (Mistral SDK, LangChain ChatMistralAI, Claude) ajoute une ligne au journal
-JSONL `ECO_LOG` (par défaut `.bellai/eco_calls.jsonl`). `ECO_LOG=off` désactive le suivi.
+Each call (Mistral SDK, LangChain ChatMistralAI, Claude) appends a line to the JSONL log
+`ECO_LOG` (default `.bellai/eco_calls.jsonl`). `ECO_LOG=off` turns tracking off.
 
-L'instrumentation automatique d'EcoLogits ne couvre ni mistralai 3.x (`mistralai.client`)
-ni LangChain (qui passe par httpx) : on appelle donc `llm_impacts` nous-mêmes, à partir des
-tokens générés et de la latence mesurée.
+EcoLogits' automatic instrumentation covers neither mistralai 3.x (`mistralai.client`) nor
+LangChain (which goes through httpx): so we call `llm_impacts` ourselves, from the generated
+tokens and the measured latency.
 
-Les embeddings n'ont pas de modèle d'impact dans EcoLogits : ils sont journalisés (tokens)
-mais sans estimation.
+Embeddings have no impact model in EcoLogits: they are logged (tokens) without an estimate.
+The log's keys (energie_kwh, gwp_kgco2eq, eau_l, ...) and the printed summary stay in French.
 
-Bilan :
-    uv run python -m bellai.ecotracker            # tout le journal
+Summary:
+    uv run python -m bellai.ecotracker            # the whole log
     uv run python -m bellai.ecotracker --since 2026-12-01
-    uv run python -m bellai.web                   # dashboard sur http://127.0.0.1:8000/eco
-    uv run python -m bellai.ecotracker --html empreinte.html   # dashboard autonome (instantané)
+    uv run python -m bellai.web                   # dashboard at http://127.0.0.1:8000/eco
+    uv run python -m bellai.ecotracker --html empreinte.html   # standalone dashboard (snapshot)
 """
 
 from __future__ import annotations
@@ -35,11 +35,11 @@ from langchain_core.callbacks import BaseCallbackHandler
 log = logging.getLogger(__name__)
 
 DEFAULT_LOG = Path(".bellai/eco_calls.jsonl")
-# Zone du mix électrique (ISO 3166-1 alpha-3) supposée par fournisseur ; WOR = moyenne mondiale.
+# Electricity mix zone (ISO 3166-1 alpha-3) assumed per provider; WOR = world average.
 ZONES = {"mistralai": "FRA", "anthropic": "USA"}
-# Équivalences indicatives pour le bilan.
-SMARTPHONE_KWH = 0.015      # une recharge complète de smartphone
-VOITURE_KGCO2_KM = 0.2      # voiture thermique moyenne, par km
+# Rough equivalents for the summary.
+SMARTPHONE_KWH = 0.015      # one full smartphone charge
+CAR_KGCO2_PER_KM = 0.2      # average petrol car, per km
 
 
 def _log_path() -> Path | None:
@@ -50,7 +50,7 @@ def _log_path() -> Path | None:
 
 
 def _value(impact: Any) -> float | None:
-    """Valeur d'un impact EcoLogits ; milieu de l'intervalle si c'est une fourchette."""
+    """Value of an EcoLogits impact; the middle of the interval if it is a range."""
     if impact is None:
         return None
     v = impact.value
@@ -64,7 +64,7 @@ def _impacts(provider: str, model: str, output_tokens: int, latency: float) -> d
 
     try:
         impacts = llm_impacts(provider, model, output_tokens, latency, ZONES.get(provider))
-    except Exception as exc:  # modèle inconnu, données manquantes…
+    except Exception as exc:  # unknown model, missing data…
         return {"erreur": f"{type(exc).__name__}: {exc}"}
     if impacts is None or impacts.has_errors:
         return {"erreur": "; ".join(e.message for e in (impacts.errors or [])) if impacts else "modèle inconnu"}
@@ -76,7 +76,7 @@ def _impacts(provider: str, model: str, output_tokens: int, latency: float) -> d
     }
 
 
-def enregistrer(
+def record(
     *,
     source: str,
     provider: str,
@@ -86,8 +86,8 @@ def enregistrer(
     latency: float,
     kind: str = "chat",
 ) -> dict[str, Any] | None:
-    """Estime l'impact d'un appel et l'ajoute au journal. N'échoue jamais : un souci de suivi
-    ne doit pas casser l'appel métier."""
+    """Estimates the impact of a call and appends it to the log. Never fails: a tracking issue
+    must not break the actual call."""
     path = _log_path()
     if path is None:
         return None
@@ -104,20 +104,20 @@ def enregistrer(
         }
         if kind == "chat" and output_tokens is not None:
             entry |= _impacts(provider, model, output_tokens, latency)
-        line = json.dumps(entry, ensure_ascii=False) + "\n"  # avant d'ouvrir : pas de ligne à moitié écrite
+        line = json.dumps(entry, ensure_ascii=False) + "\n"  # before opening: never a half-written line
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
             f.write(line)
         return entry
     except Exception as exc:
-        log.warning("ecotracker : appel non journalisé (%s)", exc)
+        log.warning("ecotracker: call not logged (%s)", exc)
         return None
 
 
-class Chrono:
-    """`with Chrono() as c: ...` puis `c.elapsed` en secondes."""
+class Stopwatch:
+    """`with Stopwatch() as s: ...` then `s.elapsed` in seconds."""
 
-    def __enter__(self) -> "Chrono":
+    def __enter__(self) -> "Stopwatch":
         self._start = time.perf_counter()
         self.elapsed = 0.0
         return self
@@ -127,7 +127,7 @@ class Chrono:
 
 
 class EcoCallback(BaseCallbackHandler):
-    """Callback LangChain : journalise chaque appel d'un chat model (ex. ChatMistralAI)."""
+    """LangChain callback: logs each call of a chat model (e.g. ChatMistralAI)."""
 
     def __init__(self, source: str, provider: str = "mistralai", model: str | None = None):
         self.source, self.provider, self.model = source, provider, model
@@ -149,22 +149,22 @@ class EcoCallback(BaseCallbackHandler):
         usage = llm_output.get("token_usage") or {}
         input_tokens = usage.get("prompt_tokens")
         output_tokens = usage.get("completion_tokens")
-        if output_tokens is None:  # repli : usage_metadata du message
+        if output_tokens is None:  # fallback: the message's usage_metadata
             for gens in response.generations:
                 for gen in gens:
                     meta = getattr(getattr(gen, "message", None), "usage_metadata", None) or {}
                     input_tokens = meta.get("input_tokens", input_tokens)
                     output_tokens = meta.get("output_tokens", output_tokens)
         model = llm_output.get("model_name") or llm_output.get("model") or self.model or "inconnu"
-        enregistrer(
+        record(
             source=self.source, provider=self.provider, model=model,
             input_tokens=input_tokens, output_tokens=output_tokens, latency=latency,
         )
 
 
-# --- Bilan ---------------------------------------------------------------------------------
+# --- Summary -------------------------------------------------------------------------------
 
-def lire(path: Path, since: str | None = None) -> list[dict[str, Any]]:
+def read_log(path: Path, since: str | None = None) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     rows = []
@@ -178,62 +178,63 @@ def lire(path: Path, since: str | None = None) -> list[dict[str, Any]]:
     return rows
 
 
-def bilan(rows: list[dict[str, Any]]) -> str:
+def summary(rows: list[dict[str, Any]]) -> str:
+    """Text table per source and model (printed for the user, in French)."""
     if not rows:
         return "Aucun appel journalisé."
-    groupes: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    groups: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in rows:
-        g = groupes[(r["source"], r["model"])]
-        g["appels"] += 1
+        g = groups[(r["source"], r["model"])]
+        g["calls"] += 1
         g["tokens_out"] += r.get("output_tokens") or 0
         g["tokens_in"] += r.get("input_tokens") or 0
         g["kwh"] += r.get("energie_kwh") or 0
         g["gco2"] += (r.get("gwp_kgco2eq") or 0) * 1000
-        g["eau_l"] += r.get("eau_l") or 0
+        g["water_l"] += r.get("eau_l") or 0
 
-    lignes = [f"{'source':<22}{'modèle':<24}{'appels':>7}{'tok in':>10}{'tok out':>9}{'Wh':>9}{'gCO2e':>9}{'eau mL':>9}"]
+    lines = [f"{'source':<22}{'modèle':<24}{'appels':>7}{'tok in':>10}{'tok out':>9}{'Wh':>9}{'gCO2e':>9}{'eau mL':>9}"]
     total: dict[str, float] = defaultdict(float)
-    for (source, model), g in sorted(groupes.items(), key=lambda kv: -kv[1]["gco2"]):
-        lignes.append(
-            f"{source:<22}{model:<24}{int(g['appels']):>7}{int(g['tokens_in']):>10}{int(g['tokens_out']):>9}"
-            f"{g['kwh'] * 1000:>9.2f}{g['gco2']:>9.2f}{g['eau_l'] * 1000:>9.1f}"
+    for (source, model), g in sorted(groups.items(), key=lambda kv: -kv[1]["gco2"]):
+        lines.append(
+            f"{source:<22}{model:<24}{int(g['calls']):>7}{int(g['tokens_in']):>10}{int(g['tokens_out']):>9}"
+            f"{g['kwh'] * 1000:>9.2f}{g['gco2']:>9.2f}{g['water_l'] * 1000:>9.1f}"
         )
         for k, v in g.items():
             total[k] += v
-    lignes.append("-" * len(lignes[0]))
-    lignes.append(
-        f"{'TOTAL':<46}{int(total['appels']):>7}{int(total['tokens_in']):>10}{int(total['tokens_out']):>9}"
-        f"{total['kwh'] * 1000:>9.2f}{total['gco2']:>9.2f}{total['eau_l'] * 1000:>9.1f}"
+    lines.append("-" * len(lines[0]))
+    lines.append(
+        f"{'TOTAL':<46}{int(total['calls']):>7}{int(total['tokens_in']):>10}{int(total['tokens_out']):>9}"
+        f"{total['kwh'] * 1000:>9.2f}{total['gco2']:>9.2f}{total['water_l'] * 1000:>9.1f}"
     )
-    lignes.append(
+    lines.append(
         f"\n≈ {total['kwh'] / SMARTPHONE_KWH:.2f} recharge(s) de smartphone · "
-        f"≈ {total['gco2'] / 1000 / VOITURE_KGCO2_KM * 1000:.1f} m en voiture thermique"
+        f"≈ {total['gco2'] / 1000 / CAR_KGCO2_PER_KM * 1000:.1f} m en voiture thermique"
     )
-    sans = sum(1 for r in rows if r.get("kind") == "chat" and "energie_kwh" not in r)
-    emb = sum(1 for r in rows if r.get("kind") == "embedding")
-    if sans or emb:
-        lignes.append(f"Non estimés : {sans} appel(s) chat (modèle inconnu), {emb} appel(s) d'embedding.")
-    lignes.append("Estimations EcoLogits (ordre de grandeur, pas une mesure).")
-    return "\n".join(lignes)
+    unestimated = sum(1 for r in rows if r.get("kind") == "chat" and "energie_kwh" not in r)
+    embeddings = sum(1 for r in rows if r.get("kind") == "embedding")
+    if unestimated or embeddings:
+        lines.append(f"Non estimés : {unestimated} appel(s) chat (modèle inconnu), {embeddings} appel(s) d'embedding.")
+    lines.append("Estimations EcoLogits (ordre de grandeur, pas une mesure).")
+    return "\n".join(lines)
 
 
 DASHBOARD = Path(__file__).parent / "web" / "eco.html"
 
 
-def donnees(since: str | None = None) -> dict[str, Any]:
-    """Journal pour le dashboard : lignes brutes, filtrées et agrégées côté navigateur."""
+def dashboard_data(since: str | None = None) -> dict[str, Any]:
+    """Log for the dashboard: raw rows, filtered and aggregated in the browser."""
     path = _log_path() or DEFAULT_LOG
-    return {"path": str(path), "rows": lire(path, since)}
+    return {"path": str(path), "rows": read_log(path, since)}
 
 
-def exporter_html(sortie: Path, since: str | None = None) -> Path:
-    """Dashboard autonome : la page avec les données incluses, sans serveur."""
-    data = donnees(since) | {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+def export_html(output: Path, since: str | None = None) -> Path:
+    """Standalone dashboard: the page with the data embedded, no server needed."""
+    data = dashboard_data(since) | {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     page = DASHBOARD.read_text(encoding="utf-8")
     page = page.replace("<script>\n\"use strict\";", f"<script>window.ECO_DATA = {payload};</script>\n<script>\n\"use strict\";", 1)
-    sortie.write_text(page, encoding="utf-8")
-    return sortie
+    output.write_text(page, encoding="utf-8")
+    return output
 
 
 def main() -> None:
@@ -245,10 +246,10 @@ def main() -> None:
     if args.html:
         if args.log:
             os.environ["ECO_LOG"] = str(args.log)
-        print(f"Dashboard écrit : {exporter_html(args.html, args.since)}")
+        print(f"Dashboard écrit : {export_html(args.html, args.since)}")
         return
     path = args.log or _log_path() or DEFAULT_LOG
-    print(bilan(lire(path, args.since)))
+    print(summary(read_log(path, args.since)))
 
 
 if __name__ == "__main__":
