@@ -217,4 +217,19 @@ uv run python -m bellai.ecotracker --since 2026-12-01
 ECO_LOG=off uv run bellai-main ...                    # désactiver le suivi
 ```
 
+**Dashboard.** Lancez l'interface web (`uv run python -m bellai.web`), puis ouvrez http://127.0.0.1:8000/eco (lien « Empreinte des appels » en haut de la page d'accueil). On y trouve :
+- les totaux (CO2e, énergie, eau, appels) ;
+- les émissions par jour et par modèle ;
+- l'émission moyenne d'un appel selon le modèle ;
+- la répartition par étape du pipeline ;
+- le tableau des appels.
+
+Filtres : période, fournisseur et source. La page se recharge toutes les 30 s.
+
+Pour partager un instantané sans serveur, une seule page HTML avec les données incluses :
+
+```bash
+uv run python -m bellai.ecotracker --html empreinte.html
+```
+
 Les embeddings sont comptés en tokens, sans estimation : EcoLogits n'a pas de modèle d'impact pour eux. Mix électrique supposé : France pour Mistral, États-Unis pour Anthropic (`ZONES` dans le module). Ce sont des ordres de grandeur, pas des mesures.

@@ -58,3 +58,13 @@ def test_bilan(tmp_path, monkeypatch):
                            input_tokens=50, output_tokens=None, latency=0.2)
     texte = ecotracker.bilan(ecotracker.lire(log))
     assert "TOTAL" in texte and "1 appel(s) d'embedding" in texte
+
+
+def test_export_html_autonome(tmp_path, monkeypatch):
+    log = tmp_path / "eco.jsonl"
+    monkeypatch.setenv("ECO_LOG", str(log))
+    ecotracker.enregistrer(source="</script><b>x", provider="mistralai", model="mistral-small-latest",
+                           input_tokens=10, output_tokens=20, latency=0.5)
+    page = ecotracker.exporter_html(tmp_path / "dash.html").read_text()
+    assert "window.ECO_DATA = " in page
+    assert "</script><b>x" not in page  # les données ne peuvent pas fermer la balise script

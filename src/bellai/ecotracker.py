@@ -13,6 +13,8 @@ mais sans estimation.
 Bilan :
     uv run python -m bellai.ecotracker            # tout le journal
     uv run python -m bellai.ecotracker --since 2026-12-01
+    uv run python -m bellai.web                   # dashboard sur http://127.0.0.1:8000/eco
+    uv run python -m bellai.ecotracker --html empreinte.html   # dashboard autonome (instantané)
 """
 
 from __future__ import annotations
@@ -215,11 +217,36 @@ def bilan(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lignes)
 
 
+DASHBOARD = Path(__file__).parent / "web" / "eco.html"
+
+
+def donnees(since: str | None = None) -> dict[str, Any]:
+    """Journal pour le dashboard : lignes brutes, filtrées et agrégées côté navigateur."""
+    path = _log_path() or DEFAULT_LOG
+    return {"path": str(path), "rows": lire(path, since)}
+
+
+def exporter_html(sortie: Path, since: str | None = None) -> Path:
+    """Dashboard autonome : la page avec les données incluses, sans serveur."""
+    data = donnees(since) | {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    page = DASHBOARD.read_text(encoding="utf-8")
+    page = page.replace("<script>\n\"use strict\";", f"<script>window.ECO_DATA = {payload};</script>\n<script>\n\"use strict\";", 1)
+    sortie.write_text(page, encoding="utf-8")
+    return sortie
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Bilan écologique des appels LLM de BellAI")
     parser.add_argument("--log", type=Path, default=None, help="Journal JSONL (défaut : ECO_LOG ou .bellai/eco_calls.jsonl)")
     parser.add_argument("--since", help="Date ISO minimale, ex. 2026-12-01")
+    parser.add_argument("--html", type=Path, help="Écrit un dashboard HTML autonome à ce chemin")
     args = parser.parse_args()
+    if args.html:
+        if args.log:
+            os.environ["ECO_LOG"] = str(args.log)
+        print(f"Dashboard écrit : {exporter_html(args.html, args.since)}")
+        return
     path = args.log or _log_path() or DEFAULT_LOG
     print(bilan(lire(path, args.since)))
 
