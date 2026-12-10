@@ -35,9 +35,9 @@ Le mode `--debug` affiche les passages récupérés, le score cosinus et l’ide
 
 ## Pipeline et limites
 
-`src/bellai/RAG/documents.py` extrait le texte page par page et découpe les longs passages aux limites de paragraphes, de phrases, de lignes ou de mots lorsque possible. Il tient compte des titres d’articles lorsqu’ils sont reconnaissables. `src/bellai/RAG/index.py` stocke le texte, les vecteurs et la provenance dans Chroma et effectue une recherche approximative HNSW par distance cosinus. `src/bellai/RAG/answer.py` fournit les passages au modèle, demande une réponse sourcée ou un constat d’insuffisance et vérifie que les identifiants cités figurent dans les résultats de recherche.
+`src/bellai/agents/legal_research_agent/documents.py` extrait le texte page par page et découpe les longs passages aux limites de paragraphes, de phrases, de lignes ou de mots lorsque possible. Il tient compte des titres d’articles lorsqu’ils sont reconnaissables. `src/bellai/agents/legal_research_agent/index.py` stocke le texte, les vecteurs et la provenance dans Chroma et effectue une recherche approximative HNSW par distance cosinus. `src/bellai/agents/legal_research_agent/answer.py` fournit les passages au modèle, demande une réponse sourcée ou un constat d’insuffisance et vérifie que les identifiants cités figurent dans les résultats de recherche.
 
-Le notebook `Notebooks/RAGs/RAGs.ipynb` fournit les principes de provenance par page, de découpage avec recouvrement, de réutilisation des embeddings, de recherche dense et de réponse structurée avec abstention. Le SDK Mistral déjà utilisé dans le notebook `Notebooks/LLM_Fundamentals/jup.ipynb` évite une dépendance supplémentaire à LangChain. La recherche hybride, le suivi des coûts, l’évaluation hit@k/MRR restent hors du périmètre actuel.
+Le RAG appelle directement le SDK Mistral, sans LangChain. La recherche hybride, le suivi des coûts, l’évaluation hit@k/MRR restent hors du périmètre actuel.
 
 L’extraction ne fait pas d’OCR et peut mal restituer les tableaux ou les mises en page complexes. Le corpus local peut être incomplet ou obsolète. La présence d’une citation permet de remonter au passage, mais la vérification automatique des identifiants ne démontre ni que le passage soutient l’affirmation ni que la règle est juridiquement applicable.
 
